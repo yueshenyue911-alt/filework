@@ -49,7 +49,7 @@ def set_deck(data, offset):
 
 def process_state(compressed, replace_deck):
     raw = bytearray(gzip.decompress(compressed))
-    if raw[:8] != b"GBASTATE" or raw[20:24] != b"AY8J":
+    if raw[:8] != b"GBASTATE" or raw[24:28] != b"AY8J":
         raise ValueError("Not a My Boy! AY8J save state")
     sram_marker = b"\x00" + b"021024_DM8_KCEJ"
     sram_offset = raw.find(sram_marker)
@@ -141,8 +141,9 @@ def main():
             name = state_names[slot]
             raw = gzip.decompress(check.read(name))
             ids = [u16(raw, BASE + DECK + 2*i) for i in range(40)]
-            expected = live_original if False else (ids if slot == "st0" else list(NEW_DECK))
-            if slot != "st0" and ids != expected:
+            if slot == "st0" and len(ids) != 40:
+                raise ValueError("ST0 original deck size mismatch")
+            if slot != "st0" and ids != list(NEW_DECK):
                 raise ValueError(f"{slot} deck mismatch")
         if len(check.read(sav_names[0])) != SRAM_SIZE:
             raise ValueError("Output .sav size mismatch")
