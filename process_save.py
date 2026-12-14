@@ -56,7 +56,7 @@ counts = Counter(NEW_DECK)
 assert all(counts[c] <= 3 for c in (336, 337, 601, 672, 784, 789))
 assert counts[686] <= 2
 assert counts[692] <= 1
-assert len(NEW_DECK) == 40 and len(counts) == 19
+assert len(NEW_DECK) == 40 and len(counts) == 18
 
 def u16(data, offset):
     return int.from_bytes(data[offset:offset + 2], "little")
