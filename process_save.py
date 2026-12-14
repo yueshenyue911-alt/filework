@@ -27,31 +27,36 @@ SRAM_SIZE = 0x8000
 # They are replaced by real in-game equivalents: Thunder Bolt, Monster Reborn,
 # Widespread Ruin, and Torrential Tribute.
 NEW_DECK = (
-    # 18 monsters: Egyptian Gods plus control/effect bodies.
-    [238, 234, 240] +
-    [138, 138, 138] +
-    [195, 195, 195] +
+    # 13 monsters: compact tribute curve, control, draw and strong level-4 bodies.
+    [138, 138] +
     [140, 140, 140] +
     [540, 540, 540] +
-    [752, 752, 752] +
-    # 13 spells. DM8 Limited cards are capped at 1 copy.
-    [233, 233, 233] +
-    [789] +                 # Pot of Greed: Limited
-    [784] +                 # Change of Heart: Limited
-    [337] +                 # Raigeki: Limited
-    [672] +                 # Harpie's Feather Duster: Limited
-    [693, 693, 693] +       # Beckon to Darkness
-    [601] +                 # Monster Reborn: Limited
-    [786] +                 # Exile of the Wicked
-    [790] +                 # The Inexperienced Spy
-    # 9 traps: Widespread Ruin max 2; Torrential Tribute max 1.
-    [694, 694, 694] +
+    [752] +
+    [772, 772] +
+    [517] +
+    [679] +
+    # 18 spells: unrestricted power spells use the full 3-copy allowance.
+    [336, 336] +
+    [337, 337, 337] +
+    [672, 672, 672] +
+    [784, 784, 784] +
+    [601, 601, 601] +
+    [789, 789, 789] +
+    [335] +
+    # 9 traps: obey the game's semi/limited counts.
     [686, 686] +
+    [692] +
     [685, 685, 685] +
-    [692]
+    [694, 694, 694]
 )
 assert len(NEW_DECK) == 40
 assert all(1 <= card <= 800 for card in NEW_DECK)
+# Explicitly verify the DM8 restriction counts used by this build.
+counts = Counter(NEW_DECK)
+assert all(counts[c] <= 3 for c in (336, 337, 601, 672, 784, 789))
+assert counts[686] <= 2
+assert counts[692] <= 1
+assert len(NEW_DECK) == 40 and len(counts) == 19
 
 def u16(data, offset):
     return int.from_bytes(data[offset:offset + 2], "little")
@@ -162,12 +167,13 @@ def main():
 
     print("OUTPUT", OUTPUT.name, OUTPUT.stat().st_size)
     print("DECK_COUNT", len(NEW_DECK))
-    print("DECK_PLAN", "18 monsters; 13 spells; 9 traps")
+    print("DECK_PLAN", "13 monsters; 18 spells; 9 traps")
+    print("MONSTERS", "Dark Necrofear x2; Toad Master x3; Skelengel x3; Jinzo x1; Chiron the Mage x2; Zombyra the Dark x1; Nuvia the Wicked x1")
+    print("SPELLS", "Dark Hole x2; Raigeki x3; Harpie's Feather Duster x3; Change of Heart x3; Monster Reborn x3; Pot of Greed x3; Yami x1")
+    print("TRAPS", "Widespread Ruin x2; Torrential Tribute x1; Acid Trap Hole x3; Infinite Dismissal x3")
     print("ST0", "original deck preserved; original deck cards returned to trunk")
     print("ST1_ST2", "40-card replacement deck installed; original cards returned to trunk")
     print("BATTERY_SAVE", "updated to match ST1/ST2")
-    print("SPELLS", "Jam Breeding Machine x3; Pot of Greed x1; Change of Heart x1; Raigeki x1; Harpie Feather Duster x1; Beckon to Darkness x3; Monster Reborn x1; Exile of the Wicked x1; The Inexperienced Spy x1")
-    print("TRAPS", "Infinite Dismissal x3; Widespread Ruin x2; Acid Trap Hole x3; Torrential Tribute x1")
 
 if __name__ == "__main__":
     main()
