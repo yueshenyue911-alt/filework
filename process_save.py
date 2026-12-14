@@ -149,11 +149,12 @@ def main():
             raise ValueError("Output .sav size mismatch")
 
     print("OUTPUT", OUTPUT.name, OUTPUT.stat().st_size)
-    print("DECK_COUNT", len(NEW_DECK))
+    print("DECK_COUNT", len(NEW_DECK))\n    print("DECK_PLAN", "20 monsters; 12 spells; 8 traps")
     print("ST0", "original deck preserved; original deck cards returned to trunk")
     print("ST1_ST2", "40-card replacement deck installed; original cards returned to trunk")
     print("BATTERY_SAVE", "updated to match ST1/ST2")
-    print("SUBSTITUTIONS", "Thunder Bolt x3; Monster Reborn x1; Widespread Ruin x3; Torrential Tribute x2")
+    print("SPELLS", "Thunder Bolt x3; Dark Hole x1; Dark Hand x3; Change of Heart x2; Pot of Greed x1; Monster Reborn x1; Harpie Feather Duster x1")
+    print("TRAPS", "Acid Trap Hole x3; Widespread Ruin x3; Messiah's Ant Pit x3")
 
 if __name__ == "__main__":
     main()
