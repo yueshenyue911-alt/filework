@@ -1,0 +1,26 @@
+name: Analyze Yu-Gi-Oh 8 ROM
+on:
+  push:
+    paths:
+      - ".github/workflows/analyze-rom.yml"
+      - "tools/analyze_rom.py"
+  workflow_dispatch:
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download uploaded ROM
+        run: curl -L --fail "https://github.com/yueshenyue911-alt/filework/releases/download/2.5/8.gba" -o 8.gba
+      - name: Install disassembler
+        run: pip install capstone
+      - name: Analyze ROM
+        run: python tools/analyze_rom.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yugioh8-rom-analysis
+          path: analysis_report.txt
+          retention-days: 7
