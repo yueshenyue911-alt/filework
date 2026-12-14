@@ -25,11 +25,11 @@ jobs:
           name: myboy-processed-save
           path: default_processed.zip
           retention-days: 7
-      - name: Publish processed archive as Release 2.2
+      - name: Publish processed archive as Release 2.4
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "2.3"
-          name: "My Boy 暴力稳定卡组版 2.3"
+          tag_name: "2.4"
+          name: "My Boy 最强压制卡组版 2.4"
           prerelease: true
           files: default_processed.zip
           overwrite_files: true
