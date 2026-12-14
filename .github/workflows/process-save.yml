@@ -1,0 +1,33 @@
+name: Process My Boy save
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-and-process:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download uploaded save archive
+        run: |
+          curl -L --fail --retry 3 \
+            "https://github.com/yueshenyue911-alt/filework/releases/download/2.1/default.zip" \
+            -o default.zip
+          sha256sum default.zip
+      - name: Inspect save archive
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, hashlib
+          p = pathlib.Path("default.zip")
+          print("ARCHIVE_BYTES", p.stat().st_size)
+          print("ARCHIVE_SHA256", hashlib.sha256(p.read_bytes()).hexdigest())
+          with zipfile.ZipFile(p) as z:
+              for i in z.infolist():
+                  if i.is_dir():
+                      continue
+                  b = z.read(i.filename)
+                  print("ENTRY", repr(i.filename), "SIZE", len(b),
+                        "SHA256", hashlib.sha256(b).hexdigest(),
+                        "HEAD", b[:64].hex())
+          PY
