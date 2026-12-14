@@ -4,6 +4,7 @@ on:
     paths:
       - ".github/workflows/analyze-rom.yml"
       - "tools/analyze_rom.py"
+      - "ROM_ANALYSIS_TRACE_ALL_EVENT_BRANCHES"
   workflow_dispatch:
 jobs:
   analyze:
