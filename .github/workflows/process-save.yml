@@ -1,5 +1,7 @@
 name: Process My Boy save
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -26,8 +28,8 @@ jobs:
       - name: Publish processed archive as Release 2.5
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "2.5"
-          name: "My Boy 最强压制卡组版 2.5"
+          tag_name: "2.6"
+          name: "My Boy 反制强化卡组版 2.6"
           prerelease: true
           files: default_processed.zip
           overwrite_files: true
