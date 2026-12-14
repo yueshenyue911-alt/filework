@@ -1,7 +1,7 @@
 import hashlib, struct
 from pathlib import Path
 from collections import deque
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN, CS_OP_IMM, CS_GRP_CALL, CS_GRP_JUMP
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN, CS_OP_IMM, CS_OP_REG, CS_OP_MEM, CS_GRP_CALL, CS_GRP_JUMP
 
 rom=Path("8.gba").read_bytes()
 BASE=0x08000000
@@ -28,7 +28,7 @@ for start,size in [(BASE+0x200,0x60),(0x090046F0,0x140)]:
     out.append(f"\nDUMP {start:08X}")
     for p in range(off, min(off+size,len(rom)),16):
         out.append(f"{BASE+p:08X}: "+rom[p:p+16].hex(" "))
-queue=deque([(entry,CS_MODE_ARM,"header reset")])
+queue=deque([(entry,CS_MODE_ARM,"header reset"),(0x0801EA64,CS_MODE_THUMB,"reset BX pointer literal 0x0801EA65")])
 seen=set(); total=0
 while queue and total<1800:
     addr,mode,why=queue.popleft()
@@ -45,7 +45,7 @@ while queue and total<1800:
         out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
         ops=ins.operands
         # Resolve PC-relative literal loads into a register.
-        if mode==CS_MODE_ARM and ins.mnemonic.lower()=="ldr" and len(ops)>=2 and ops[0].type==1 and ops[1].type==3:
+        if ins.mnemonic.lower()=="ldr" and len(ops)>=2 and ops[0].type==CS_OP_REG and ops[1].type==CS_OP_MEM:
             mem=ops[1].mem
             if ins.reg_name(mem.base)=="pc" and mem.index==0:
                 lit=(ins.address+8+mem.disp)&0xffffffff
