@@ -78,5 +78,5 @@ for off in range(0,len(rom)-4,2):
             xref.append(f"{addr:08X} -> {dest:08X} {ins.mnemonic} {ins.op_str}")
 out.append("\\nXREFS TO BATTLE/UI ROUTINES")
 out.extend(xref[:2000])
-\nPath("analysis_report.txt").write_text("\n".join(out),encoding="utf-8")
+Path("analysis_report.txt").write_text("\n".join(out),encoding="utf-8")
 print("\n".join(out[:120]))
