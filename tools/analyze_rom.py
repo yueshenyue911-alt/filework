@@ -71,7 +71,8 @@ for start,size in [(0x08005B00,0x500),(0x08006200,0x900),(0x08006600,0x900),(0x0
     out.append(f"\\nFOCUS {start:08X}")
     for ins in md.disasm(rom[off:off+size],start):
         out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
-\n# Fast raw Thumb-2 BL/B.W cross-reference scan (avoid decoding every halfword).
+
+# Fast raw Thumb-2 BL/B.W cross-reference scan (avoid decoding every halfword).
 targets={0x08005F78,0x08005FE0,0x08005CC0,0x0800663C,0x080063E8,0x08006708,0x080067EC,0x08006A48,0x08006B68,0x08006D88,0x08006F64,0x080074A0,0x08058C7C,0x08058D44,0x08058D88,0x08054168,0x0805429C,0x080542A4}
 xref=[]
 for off in range(0,len(rom)-4,2):
