@@ -47,10 +47,10 @@ while queue and total<1800:
         # Resolve PC-relative literal loads into a register.
         if mode==CS_MODE_ARM and ins.mnemonic.lower()=="ldr" and len(ops)>=2 and ops[0].type==1 and ops[1].type==3:
             mem=ops[1].mem
-            if mem.base==15 and mem.index==0:
+            if ins.reg_name(mem.base)=="pc" and mem.index==0:
                 lit=(ins.address+8+mem.disp)&0xffffffff
                 val=word(lit)
-                if val is not None: regs[ops[0].reg]=val
+                if val is not None: regs[ins.reg_name(ops[0].reg)]=val
         # Follow direct calls and branches.
         if (ins.group(CS_GRP_CALL) or ins.group(CS_GRP_JUMP)) and ops and ops[0].type==CS_OP_IMM:
             dest=ops[0].imm
