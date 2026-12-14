@@ -31,3 +31,9 @@ jobs:
                         "SHA256", hashlib.sha256(b).hexdigest(),
                         "HEAD", b[:64].hex())
           PY
+      - name: Preserve input archive for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: myboy-original-archive
+          path: default.zip
+          retention-days: 7
