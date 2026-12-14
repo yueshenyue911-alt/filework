@@ -28,7 +28,7 @@ for start,size in [(BASE+0x200,0x60),(0x090046F0,0x140),(BASE+0x5F00,0x1800),(BA
     out.append(f"\nDUMP {start:08X}")
     for p in range(off, min(off+size,len(rom)),16):
         out.append(f"{BASE+p:08X}: "+rom[p:p+16].hex(" "))
-queue=deque([(entry,CS_MODE_ARM,"header reset"),(0x0801EA64,CS_MODE_THUMB,"reset BX pointer literal 0x0801EA65"),(0x08058C7C,CS_MODE_THUMB,"card helper seed"),(0x08058D44,CS_MODE_THUMB,"card metadata helper seed"),(0x08058D88,CS_MODE_THUMB,"card copy helper seed"),(0x08054168,CS_MODE_THUMB,"duel helper seed")])
+queue=deque([(entry,CS_MODE_ARM,"header reset"),(0x0801EA64,CS_MODE_THUMB,"reset BX pointer literal 0x0801EA65"),(0x08058C7C,CS_MODE_THUMB,"card helper seed"),(0x08058D44,CS_MODE_THUMB,"card metadata helper seed"),(0x08058D88,CS_MODE_THUMB,"card copy helper seed"),(0x08054168,CS_MODE_THUMB,"duel helper seed"),(0x0801EBA8,CS_MODE_THUMB,"card lookup candidate"),(0x0801EC7C,CS_MODE_THUMB,"card data candidate"),(0x0801E91C,CS_MODE_THUMB,"state mapping candidate"),(0x08041768,CS_MODE_THUMB,"duel routine candidate"),(0x0803B620,CS_MODE_THUMB,"duel caller candidate")])
 seen=set(); total=0
 while queue and total<1800:
     addr,mode,why=queue.popleft()
@@ -66,7 +66,7 @@ while queue and total<1800:
 
 # Decode focused candidate duel code blocks and their immediate caller neighborhoods.
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB|CS_MODE_LITTLE_ENDIAN); md.detail=True
-for start,size in [(0x08005B00,0x500),(0x08006200,0x900),(0x08006600,0x900),(0x08006A00,0x700),(0x08007400,0x300),(0x08008F80,0x180),(0x0800AE80,0x180),(0x0800BC60,0x180),(0x0801D820,0x180)]:
+for start,size in [(0x08005B00,0x500),(0x08006200,0x900),(0x08006600,0x900),(0x08006A00,0x700),(0x08007400,0x300),(0x08008F80,0x180),(0x0800AE80,0x180),(0x0800BC60,0x180),(0x0801D820,0x180),(0x0801EB00,0x500),(0x08041600,0x400),(0x0803B500,0x300)]:
     off=start-BASE
     out.append(f"\\nFOCUS {start:08X}")
     for ins in md.disasm(rom[off:off+size],start):
