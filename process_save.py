@@ -27,16 +27,21 @@ SRAM_SIZE = 0x8000
 # They are replaced by real in-game equivalents: Thunder Bolt, Monster Reborn,
 # Widespread Ruin, and Torrential Tribute.
 NEW_DECK = (
-    [234, 238, 240] +                 # Obelisk, Osiris, Ra (Battle Mode)
-    [138, 138, 645, 195, 535] +       # Dark Necrofear x2, Black Flare Knight, Drone, Magic Lamp
-    [540, 540, 540, 224, 224, 224] +  # Skelengel x3, Trap Master x3
-    [193, 194] +                     # Final Destiny, Heavy Storm
-    [233, 233, 233, 336] +           # Slime Multiplication Furnace x3, Black Hole
-    [339, 339, 339] +                # Red Potion x3
-    [337, 337, 337] +                # Thunder Bolt x3 (replacement)
-    [700, 700, 700, 601, 789] +      # Darkness Approaches x3, Monster Reborn, Pot of Greed
-    [661, 685, 685, 685] +           # Death Deck Destruction Virus, Acid Trap Hole x3
-    [686, 686, 686, 692, 692]         # Widespread Ruin x3, Torrential Tribute x2
+    [517, 517, 517] +                 # Dark Hero Zombaira x3: 2100 ATK, destroys strongest enemy
+    [551, 551, 551] +                 # Dark Elf x3: 2000 ATK
+    [679, 679, 679] +                 # Female Evil God Nuvia x3: 2000 ATK
+    [745, 745, 745] +                 # Panther Warrior x3: 2000 ATK
+    [415, 415, 415] +                 # Mech Hunter x3: 1850 ATK
+    [540, 540, 540] +                 # Skelengel x3: draw 1 card when flipped
+    [195] +                           # Drone x1: creates another Drone
+    [752] +                           # Jinzo x1: 2400 ATK, removes opponent traps
+    [337, 337, 337, 336] +           # Thunder Bolt x3, Dark Hole x1
+    [693, 693, 693] +                 # Dark Hand x3: removes strongest enemy
+    [784] +                           # Change of Heart x1: steal enemy monster
+    [789, 601, 672] +                # Pot of Greed, Monster Reborn, Harpie's Feather Duster
+    [685, 685, 685] +                # Acid Trap Hole x3
+    [686, 686, 686] +                # Widespread Ruin x3
+    [694, 694, 694]                  # Messiah's Ant Pit x3: 0 cost, stops an attack
 )
 assert len(NEW_DECK) == 40
 assert all(1 <= card <= 800 for card in NEW_DECK)
@@ -153,7 +158,7 @@ def main():
     print("ST0", "original deck preserved; original deck cards returned to trunk")
     print("ST1_ST2", "40-card replacement deck installed; original cards returned to trunk")
     print("BATTERY_SAVE", "updated to match ST1/ST2")
-    print("SPELLS", "Thunder Bolt x3; Dark Hole x1; Dark Hand x3; Change of Heart x2; Pot of Greed x1; Monster Reborn x1; Harpie Feather Duster x1")
+    print("SPELLS", "Thunder Bolt x3; Dark Hole x1; Dark Hand x3; Change of Heart x1; Pot of Greed; Monster Reborn; Harpie Feather Duster")
     print("TRAPS", "Acid Trap Hole x3; Widespread Ruin x3; Messiah's Ant Pit x3")
 
 if __name__ == "__main__":
