@@ -1,10 +1,8 @@
-name: Process My Boy save
+name: Process My Boy inventory x3
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   process-save:
     runs-on: ubuntu-latest
@@ -17,20 +15,11 @@ jobs:
             "https://github.com/yueshenyue911-alt/filework/releases/download/2.1/default.zip" \
             -o default.zip
           sha256sum default.zip
-      - name: Modify the three My Boy save states
+      - name: Modify ST1 and ST2 inventories
         run: python3 process_save.py
       - name: Upload processed archive
         uses: actions/upload-artifact@v4
         with:
-          name: myboy-processed-save
-          path: default_processed.zip
+          name: myboy-inventory-x3
+          path: default_inventory_x3.zip
           retention-days: 7
-      - name: Publish processed archive as Release 2.5
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: "2.6"
-          name: "My Boy 反制强化卡组版 2.6"
-          prerelease: true
-          files: default_processed.zip
-          overwrite_files: true
-          fail_on_unmatched_files: true
