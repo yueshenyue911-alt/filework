@@ -23,7 +23,7 @@ if imm&0x800000: imm-=0x1000000
 entry=BASE+8+(imm<<2)
 out.append(f"RESET {w:08X} -> {entry:08X} (file {entry-BASE:06X})")
 # Show bootstrap pointer literals and the actual reset-stub bytes.
-for start,size in [(BASE+0x200,0x60),(0x090046F0,0x140)]:
+for start,size in [(BASE+0x200,0x60),(0x090046F0,0x140),(BASE+0x5F00,0x1800),(BASE+0x6700,0x1100),(BASE+0x6B00,0x800)]:
     off=start-BASE
     out.append(f"\nDUMP {start:08X}")
     for p in range(off, min(off+size,len(rom)),16):
