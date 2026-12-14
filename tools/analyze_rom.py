@@ -1,31 +1,32 @@
-import hashlib, json, os, struct
+import hashlib
 from pathlib import Path
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
 
 rom = Path("8.gba").read_bytes()
-out = []
-out.append(f"ROM size: {len(rom)} bytes")
-out.append(f"SHA256: {hashlib.sha256(rom).hexdigest()}")
-out.append(f"Header title: {rom[0xA0:0xAC]!r}")
-out.append(f"Game code: {rom[0xAC:0xB0]!r}")
-out.append(f"Maker: {rom[0xB0:0xB2]!r}")
-out.append(f"Entry branch: {rom[0:4].hex(' ')}")
-# Scan ARM and Thumb interpretations; retain instruction windows around likely
-# state/compare/branch patterns for manual reverse engineering.
-for mode, start, step in [(CS_MODE_ARM, 0x08000000, 4), (CS_MODE_THUMB, 0x08000000, 2)]:
+out = [
+    f"ROM size: {len(rom)} bytes",
+    f"SHA256: {hashlib.sha256(rom).hexdigest()}",
+    f"Header title: {rom[0xA0:0xAC]!r}",
+    f"Game code: {rom[0xAC:0xB0]!r}",
+    f"Maker: {rom[0xB0:0xB2]!r}",
+    f"Entry branch: {rom[0:4].hex(' ')}",
+]
+for mode, name in [(CS_MODE_ARM, "ARM"), (CS_MODE_THUMB, "THUMB")]:
     md = Cs(CS_ARCH_ARM, mode | CS_MODE_LITTLE_ENDIAN)
     md.detail = False
+    insns = list(md.disasm(rom[0xC0:], 0x080000C0))
+    out.append(f"\n[{name}] decoded instructions: {len(insns)}")
     hits = []
-    for off in range(0xC0, len(rom)-64, step):
-        chunk = rom[off:off+64]
-        ins = list(md.disasm(chunk, start+off))
-        if not ins: continue
-        text = " ".join(i.mnemonic + " " + i.op_str for i in ins)
-        # Candidate control-flow windows with comparisons and conditional branches.
-        if ("cmp" in text or "tst" in text) and any(x in text for x in ("beq", "bne", "bhi", "bls", "bge", "blt")):
-            hits.append((off, text[:500]))
-    out.append(f"\n[{ 'ARM' if mode == CS_MODE_ARM else 'THUMB' }] candidate windows: {len(hits)}")
-    for off, text in hits[:3000]:
-        out.append(f"{off:08X} / {start+off:08X}: {text}")
+    for i, ins in enumerate(insns):
+        if ins.mnemonic not in ("cmp", "cmn", "tst", "teq"):
+            continue
+        window = insns[max(0, i-3):min(len(insns), i+5)]
+        if not any(x.mnemonic.startswith("b") for x in window[1:]):
+            continue
+        s = " | ".join(f"{x.mnemonic} {x.op_str}" for x in window)
+        hits.append((ins.address - 0x08000000, s))
+    out.append(f"compare/branch windows: {len(hits)}")
+    for off, s in hits[:5000]:
+        out.append(f"{off:08X}: {s}")
 Path("analysis_report.txt").write_text("\n".join(out), encoding="utf-8")
-print("\n".join(out[:8]))
+print("\n".join(out[:10]))
