@@ -63,5 +63,20 @@ while queue and total<1800:
             if ins.op_str.lower()=="lr": break
         if ins.mnemonic.lower() in ("pop","ldm","ldmia","ldmfd") and ("pc" in ins.op_str.lower()): break
         if ins.mnemonic.lower()=="bx" and "lr" in ins.op_str.lower(): break
-Path("analysis_report.txt").write_text("\n".join(out),encoding="utf-8")
+
+# Broad Thumb call-site scan: collect cross-references to the battle/input routines.
+targets={0x08005F78,0x08005FE0,0x08005CC0,0x0800663C,0x080063E8,0x08006708,0x080067EC,0x08006A48,0x08006B68,0x08006D88,0x08006F64,0x080074A0}
+mdx=Cs(CS_ARCH_ARM,CS_MODE_THUMB|CS_MODE_LITTLE_ENDIAN); mdx.detail=True
+xref=[]
+for off in range(0,len(rom)-4,2):
+    addr=BASE+off
+    ins=next(mdx.disasm(rom[off:off+4],addr,count=1),None)
+    if not ins or ins.size!=4: continue
+    if (ins.group(CS_GRP_CALL) or ins.group(CS_GRP_JUMP)) and ins.operands and ins.operands[0].type==CS_OP_IMM:
+        dest=ins.operands[0].imm & ~1
+        if dest in targets:
+            xref.append(f"{addr:08X} -> {dest:08X} {ins.mnemonic} {ins.op_str}")
+out.append("\\nXREFS TO BATTLE/UI ROUTINES")
+out.extend(xref[:2000])
+\nPath("analysis_report.txt").write_text("\n".join(out),encoding="utf-8")
 print("\n".join(out[:120]))
