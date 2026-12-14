@@ -27,21 +27,23 @@ SRAM_SIZE = 0x8000
 # They are replaced by real in-game equivalents: Thunder Bolt, Monster Reborn,
 # Widespread Ruin, and Torrential Tribute.
 NEW_DECK = (
-    [517, 517, 517] +                 # Dark Hero Zombaira x3: 2100 ATK, destroys strongest enemy
-    [551, 551, 551] +                 # Dark Elf x3: 2000 ATK
-    [679, 679, 679] +                 # Female Evil God Nuvia x3: 2000 ATK
-    [745, 745, 745] +                 # Panther Warrior x3: 2000 ATK
-    [415, 415, 415] +                 # Mech Hunter x3: 1850 ATK
-    [540, 540, 540] +                 # Skelengel x3: draw 1 card when flipped
-    [195] +                           # Drone x1: creates another Drone
-    [752] +                           # Jinzo x1: 2400 ATK, removes opponent traps
-    [337, 337, 337, 336] +           # Thunder Bolt x3, Dark Hole x1
-    [693, 693, 693] +                 # Dark Hand x3: removes strongest enemy
-    [784] +                           # Change of Heart x1: steal enemy monster
-    [789, 601, 672] +                # Pot of Greed, Monster Reborn, Harpie's Feather Duster
-    [685, 685, 685] +                # Acid Trap Hole x3
-    [686, 686, 686] +                # Widespread Ruin x3
-    [694, 694, 694]                  # Messiah's Ant Pit x3: 0 cost, stops an attack
+    # 18 monsters: Egyptian Gods, control effects, and repeatable bodies.
+    [238, 234, 240] +
+    [138, 138, 138] +
+    [195, 195, 195] +
+    [140, 140, 140] +
+    [540, 540, 540] +
+    [752, 752, 752] +
+    # 13 spells: token engine, draw, control, and removal.
+    [233, 233, 233] +
+    [789, 789, 789] +
+    [784, 784, 784] +
+    [337, 337, 337] +
+    [672] +
+    # 9 traps: free attack denial and removal.
+    [694, 694, 694] +
+    [686, 686, 686] +
+    [685, 685, 685]
 )
 assert len(NEW_DECK) == 40
 assert all(1 <= card <= 800 for card in NEW_DECK)
