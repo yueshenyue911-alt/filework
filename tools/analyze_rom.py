@@ -72,6 +72,35 @@ for start,size in [(0x08005B00,0x500),(0x08006200,0x900),(0x08006600,0x900),(0x0
     for ins in md.disasm(rom[off:off+size],start):
         out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
 
+# Whole-ROM linear sweep: decode the complete ROM as Thumb code at halfword
+# boundaries, record direct calls/branches and nearby literal references. This is
+# deliberately a candidate map, not proof that every byte is executable.
+out.append("\\nWHOLE-ROM THUMB SWEEP")
+md_all=Cs(CS_ARCH_ARM,CS_MODE_THUMB|CS_MODE_LITTLE_ENDIAN); md_all.detail=True
+call_rows=[]; literal_rows=[]; decoded_count=0
+for off in range(0, len(rom)-4, 2):
+    ins=next(md_all.disasm(rom[off:off+4], BASE+off, count=1), None)
+    if ins is None: continue
+    decoded_count+=1
+    ops=ins.operands
+    if ins.group(CS_GRP_CALL) and ops and ops[0].type==CS_OP_IMM:
+        call_rows.append((ins.address, ops[0].imm & ~1, ins.mnemonic))
+    if ins.mnemonic.lower()=="ldr" and len(ops)>=2 and ops[1].type==CS_OP_MEM and ins.reg_name(ops[1].mem.base)=="pc":
+        lit=(ins.address+4+(ops[1].mem.disp)) & ~3
+        val=word(lit)
+        if val is not None and BASE <= (val & ~1) < BASE+len(rom):
+            literal_rows.append((ins.address,lit,val))
+out.append(f"THUMB decoded halfword starts={decoded_count}, direct calls={len(call_rows)}, ROM-pointer literals={len(literal_rows)}")
+out.append("DIRECT CALLS TO CURRENT CANDIDATES")
+candidate_set={0x0801EBA8,0x0801EC7C,0x0801E91C,0x08041768,0x0803B620,0x0803BB44,0x0803BD68,0x08053564,0x080535C4}
+out.extend(f"{src:08X} -> {dst:08X} {mn}" for src,dst,mn in call_rows if dst in candidate_set)
+out.append("ROM POINTER LITERALS NEAR DUEL/CARD ADDRESS RANGES")
+out.extend(f"{src:08X} literal@{lit:08X} -> {val:08X}" for src,lit,val in literal_rows if 0x0801E000 <= val < 0x08020000 or 0x0803B000 <= val < 0x08055000)
+out.append("MOST-CALLED THUMB DESTINATIONS")
+from collections import Counter
+cc=Counter(dst for _,dst,_ in call_rows)
+out.extend(f"{dst:08X} count={n}" for dst,n in cc.most_common(500))
+
 # Fast raw Thumb-2 BL/B.W cross-reference scan (avoid decoding every halfword).
 targets={0x08005F78,0x08005FE0,0x08005CC0,0x0800663C,0x080063E8,0x08006708,0x080067EC,0x08006A48,0x08006B68,0x08006D88,0x08006F64,0x080074A0,0x08058C7C,0x08058D44,0x08058D88,0x08054168,0x0805429C,0x080542A4}
 xref=[]
