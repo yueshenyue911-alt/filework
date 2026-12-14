@@ -1,7 +1,5 @@
 name: Process My Boy save
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
