@@ -54,7 +54,7 @@ cave_code = bytes.fromhex(
     "05 E9 02 08" # return to 0x0802E904 (Thumb pointer)
 )
 assert len(cave_code) == 36
-assert rom[off(cave):off(cave)+len(cave_code)] == b"\\xFF"*len(cave_code), "Chosen code cave is not empty."
+assert rom[off(cave):off(cave)+len(cave_code)] == b"\xFF"*len(cave_code), "Chosen code cave is not empty."
 rom[off(site):off(site)+len(trampoline)] = trampoline
 rom[off(cave):off(cave)+len(cave_code)] = cave_code
 
