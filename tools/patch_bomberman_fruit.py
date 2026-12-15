@@ -13,7 +13,24 @@ def off(addr): return addr - BASE
 # The overwritten instructions occupy 0x0802E8FA..0x0802E903;
 # resume at 0x0802E904 (Thumb pointer 0x0802E905).
 site = 0x0802E8FA
-cave = 0x08AB4EE0
+# Select a genuinely erased 36-byte ROM cave (the previous 32-byte region
+# is too short for this corrected trampoline).
+need = 36
+candidates = []
+i = 0x100000
+while i < len(rom):
+    if rom[i] == 0xFF:
+        j = i
+        while j < len(rom) and rom[j] == 0xFF:
+            j += 1
+        if j - i >= need:
+            candidates.append((j - i, i))
+        i = j
+    else:
+        i += 1
+assert candidates, "No erased ROM cave of sufficient size."
+_, cave_off = max(candidates)
+cave = BASE + cave_off
 trampoline = bytes.fromhex("01 48 00 47 C0 46") + (cave | 1).to_bytes(4, "little")
 expected = bytes.fromhex("20 1C 50 43 19 88 40 18 00 04")
 assert rom[off(site):off(site)+len(expected)] == expected, "Fruit routine bytes do not match."
@@ -49,7 +66,7 @@ for i in md.disasm(bytes(rom[off(site):off(site)+10]), site):
 print("CAVE:")
 for i in md.disasm(cave_code, cave):
     print(hex(i.address), i.mnemonic, i.op_str)
-assert len(list(md.disasm(cave_code[:28], cave))) == 14
+assert len(list(md.disasm(cave_code[:32], cave))) == 16
 
 out = Path("bomberman_fruit_x100.gba")
 out.write_bytes(rom)
