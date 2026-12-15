@@ -6,6 +6,7 @@ on:
       - "tools/scan_bomberman_ram.py"
       - "tools/scan_bomberman_growth.py"
       - "tools/scan_bomberman_growth_effective.py"
+      - "tools/disasm_bomberman_candidates.py"
   workflow_dispatch:
 jobs:
   inspect:
@@ -34,8 +35,9 @@ jobs:
           python tools/scan_bomberman_ram.py
           python tools/scan_bomberman_growth.py
           python tools/scan_bomberman_growth_effective.py
+          python tools/disasm_bomberman_candidates.py
       - uses: actions/upload-artifact@v4
         with:
-          name: bomberman-growth-effective
-          path: bomberman_growth_effective.txt
+          name: bomberman-candidate-disasm
+          path: bomberman_candidate_disasm.txt
           retention-days: 7
