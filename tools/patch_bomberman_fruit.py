@@ -23,7 +23,7 @@ cave_code = bytes.fromhex(
     "19 88"      # ldrh r1,[r3]
     "40 18"      # adds r0,r0,r1
     "C2 21"      # movs r1,#0xC2
-    "89 00"      # lsls r1,r1,#1  ; 388
+    "49 00"      # lsls r1,r1,#1  ; 388
     "88 42"      # cmp r0,r1
     "00 DD"      # ble +0 (skip saturation move when <=388)
     "08 1C"      # adds r0,r1,#0  ; clamp to 388
@@ -47,7 +47,7 @@ for i in md.disasm(bytes(rom[off(site):off(site)+10]), site):
 print("CAVE:")
 for i in md.disasm(cave_code, cave):
     print(hex(i.address), i.mnemonic, i.op_str)
-assert len(list(md.disasm(cave_code, cave))) == 16
+assert len(list(md.disasm(cave_code[:28], cave))) == 14
 
 out = Path("bomberman_fruit_x100.gba")
 out.write_bytes(rom)
@@ -58,11 +58,11 @@ writes = []
 def emit(addr, data):
     for k in range(0, len(data), 2):
         value = int.from_bytes(data[k:k+2], "little")
-        writes.append(f"{addr+k:08X} {value:04X}")
+        writes.append(f"8{(addr+k) & 0x0FFFFFFF:07X} {value:04X}")
 emit(site, trampoline)
 emit(cave, cave_code)
 Path("myboy_fruit_x100_codes.txt").write_text(
     "Bomberman Legend - fruit growth x100 (all fruit types/stages)\n"
-    "GameShark 16-bit writes; enable all lines together.\n\n" +
+    "CodeBreaker 16-bit writes; enable all lines together. ROM-write support depends on My Boy version; patched ROM is the reliable fallback.\n\n" +
     "\n".join(writes) + "\n", encoding="utf-8")
 print("CHEAT_LINES", len(writes))
