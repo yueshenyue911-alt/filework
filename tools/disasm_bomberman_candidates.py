@@ -41,13 +41,23 @@ Path("bomberman_candidate_disasm.txt").write_text("\n".join(out), encoding="utf-
 print(f"Found {len(refs)} literal xrefs; wrote {len(out)} lines across {len(windows)} windows.")
 
 
-# Dump literal-pool bytes used by the fruit-growth routine and locate ROM caves.
+
+# Dump raw bytes and disassembly for the confirmed fruit-growth path and tables.
 extra = []
-for addr in range(0x0802E960, 0x0802E9A0, 4):
+def dump(addr, size, label):
     off = addr - BASE
-    word = struct.unpack_from("<I", ROM, off)[0]
-    extra.append(f"DATA {addr:08X}: {word:08X} bytes={ROM[off:off+4].hex()}")
-# Report long erased-ROM runs suitable for a small Thumb trampoline.
+    chunk = ROM[off:off+size]
+    extra.append(f"\\n===== {label} {addr:08X}-{addr+len(chunk):08X} =====")
+    extra.append("HEX " + chunk.hex())
+    for ins in md.disasm(chunk, addr):
+        extra.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
+dump(0x0802E8C8, 0xA0, "FRUIT_GROWTH_ROUTINE")
+dump(0x08041400, 0x100, "STAGE_LOOKUP_FUNCTION")
+dump(0x0826A1B8, 0x100, "FRUIT_COEFFICIENT_TABLE")
+dump(0x0826A1BB, 0x100, "STAGE_COEFFICIENT_TABLE")
+for addr in [0x0802E970, 0x0802E974, 0x0802E978]:
+    off = addr - BASE
+    extra.append(f"LITERAL {addr:08X}: {ROM[off:off+4].hex()} value={struct.unpack_from('<I', ROM, off)[0]:08X}")
 runs = []
 i = 0x200
 while i < len(ROM):
@@ -63,5 +73,4 @@ while i < len(ROM):
 for size, lo, hi in sorted(runs, reverse=True)[:30]:
     extra.append(f"FF_RUN size={size} start={BASE+lo:08X} end={BASE+hi:08X}")
 with open("bomberman_candidate_disasm.txt", "a", encoding="utf-8") as f:
-    f.write("\\n\\n===== FRUIT ROUTINE LITERAL POOL / ROM CAVES =====\\n")
     f.write("\\n".join(extra))
