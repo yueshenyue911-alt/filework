@@ -39,3 +39,29 @@ for lo, hi in windows:
 
 Path("bomberman_candidate_disasm.txt").write_text("\n".join(out), encoding="utf-8")
 print(f"Found {len(refs)} literal xrefs; wrote {len(out)} lines across {len(windows)} windows.")
+
+
+# Dump literal-pool bytes used by the fruit-growth routine and locate ROM caves.
+extra = []
+for addr in range(0x0802E960, 0x0802E9A0, 4):
+    off = addr - BASE
+    word = struct.unpack_from("<I", ROM, off)[0]
+    extra.append(f"DATA {addr:08X}: {word:08X} bytes={ROM[off:off+4].hex()}")
+# Report long erased-ROM runs suitable for a small Thumb trampoline.
+runs = []
+i = 0x200
+while i < len(ROM):
+    if ROM[i] == 0xFF:
+        j = i
+        while j < len(ROM) and ROM[j] == 0xFF:
+            j += 1
+        if j - i >= 32:
+            runs.append((j - i, i, j))
+        i = j
+    else:
+        i += 1
+for size, lo, hi in sorted(runs, reverse=True)[:30]:
+    extra.append(f"FF_RUN size={size} start={BASE+lo:08X} end={BASE+hi:08X}")
+with open("bomberman_candidate_disasm.txt", "a", encoding="utf-8") as f:
+    f.write("\\n\\n===== FRUIT ROUTINE LITERAL POOL / ROM CAVES =====\\n")
+    f.write("\\n".join(extra))
