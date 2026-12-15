@@ -38,6 +38,8 @@ jobs:
           python tools/disasm_bomberman_candidates.py
       - uses: actions/upload-artifact@v4
         with:
-          name: bomberman-candidate-disasm
-          path: bomberman_candidate_disasm.txt
+          name: bomberman-candidate-disasm-expanded
+          path: |
+            bomberman_candidate_disasm.txt
+            bomberman_growth_effective.txt
           retention-days: 7
