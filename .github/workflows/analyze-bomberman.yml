@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - ".github/workflows/analyze-bomberman.yml"
+      - "tools/scan_bomberman_ram.py"
   workflow_dispatch:
 jobs:
   inspect:
@@ -11,12 +12,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download uploaded GBA ROM
         run: curl -L --fail --retry 3 "https://github.com/yueshenyue911-alt/filework/releases/download/2.6/-.1.0.gba" -o bomberman.gba
-      - name: Inspect ROM header and strings
+      - name: Install disassembler
+        run: pip install capstone
+      - name: Inspect ROM and scan RAM references
         run: |
           python - <<'PY'
           import hashlib, pathlib, re
-          p=pathlib.Path("bomberman.gba")
-          b=p.read_bytes()
+          b=pathlib.Path("bomberman.gba").read_bytes()
           print("SIZE",len(b))
           print("SHA256",hashlib.sha256(b).hexdigest())
           print("TITLE",repr(b[0xA0:0xAC]))
@@ -24,12 +26,12 @@ jobs:
           print("HEADER_CHECK",hex(b[0xBD]))
           for m in re.finditer(rb"[ -~]{5,}",b):
               s=m.group().decode("ascii","replace")
-              if re.search(r"exp|experience|fruit|item|level|point|score|bomb|power|fruit|exp",s,re.I):
+              if re.search(r"exp|experience|fruit|item|level|point|score|bomb|power",s,re.I):
                   print(f"STR {m.start():06X} {s[:160]}")
           PY
+          python tools/scan_bomberman_ram.py
       - uses: actions/upload-artifact@v4
         with:
-          name: bomberman-rom-input
-          path: bomberman.gba
-          compression-level: 0
+          name: bomberman-ram-xrefs
+          path: bomberman_ram_xrefs.txt
           retention-days: 7
