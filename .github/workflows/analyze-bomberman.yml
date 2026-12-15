@@ -1,0 +1,35 @@
+name: Analyze Bomberman Legend ROM
+on:
+  push:
+    paths:
+      - ".github/workflows/analyze-bomberman.yml"
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download uploaded GBA ROM
+        run: curl -L --fail --retry 3 "https://github.com/yueshenyue911-alt/filework/releases/download/2.6/-.1.0.gba" -o bomberman.gba
+      - name: Inspect ROM header and strings
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, re
+          p=pathlib.Path("bomberman.gba")
+          b=p.read_bytes()
+          print("SIZE",len(b))
+          print("SHA256",hashlib.sha256(b).hexdigest())
+          print("TITLE",repr(b[0xA0:0xAC]))
+          print("GAME_CODE",repr(b[0xAC:0xB0]))
+          print("HEADER_CHECK",hex(b[0xBD]))
+          for m in re.finditer(rb"[ -~]{5,}",b):
+              s=m.group().decode("ascii","replace")
+              if re.search(r"exp|experience|fruit|item|level|point|score|bomb|power|fruit|exp",s,re.I):
+                  print(f"STR {m.start():06X} {s[:160]}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bomberman-rom-input
+          path: bomberman.gba
+          compression-level: 0
+          retention-days: 7
