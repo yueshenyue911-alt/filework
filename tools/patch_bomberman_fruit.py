@@ -9,12 +9,14 @@ EXPECTED_SHA = "40835f95321bfab34afe323316cae37ae1badddd9d50b8d79d9795738e87fbd6
 assert hashlib.sha256(rom).hexdigest() == EXPECTED_SHA, "Unexpected ROM revision; refusing to patch."
 def off(addr): return addr - BASE
 
-# Redirect the original multiply/add block to a verified unused FF area.
+# Redirect the original multiply/add block through a literal trampoline.
+# The overwritten instructions occupy 0x0802E8FA..0x0802E903;
+# resume at 0x0802E904 (Thumb pointer 0x0802E905).
 site = 0x0802E8FA
-trampoline = bytes.fromhex("01 48 00 47 00 00 E1 4E AB 08")
+cave = 0x08AB4EE0
+trampoline = bytes.fromhex("01 48 00 47 C0 46") + (cave | 1).to_bytes(4, "little")
 expected = bytes.fromhex("20 1C 50 43 19 88 40 18 00 04")
 assert rom[off(site):off(site)+len(expected)] == expected, "Fruit routine bytes do not match."
-cave = 0x08AB4EE0
 cave_code = bytes.fromhex(
     "20 1C"      # adds r0,r4,#0
     "50 43"      # muls r0,r2,r0
@@ -22,20 +24,20 @@ cave_code = bytes.fromhex(
     "48 43"      # muls r0,r1
     "19 88"      # ldrh r1,[r3]
     "40 18"      # adds r0,r0,r1
-    "C2 21"      # movs r1,#0xC2
-    "49 00"      # lsls r1,r1,#1  ; 388
+    "C1 21"      # movs r1,#193
+    "49 00"      # lsls r1,r1,#1 => 386
+    "49 1C"      # adds r1,#1 => 387 (maximum minus one)
     "88 42"      # cmp r0,r1
-    "00 DD"      # ble +0 (skip saturation move when <=388)
-    "08 1C"      # adds r0,r1,#0  ; clamp to 388
+    "00 DD"      # ble skip saturation
+    "08 1C"      # adds r0,r1,#0
     "04 1C"      # adds r4,r0,#0
-    "00 49"      # ldr r1,[pc,#0]
+    "01 49"      # ldr r1,[pc,#4] -> literal at +32
     "08 47"      # bx r1
-    "13 F0 02 08" # return to 0x0802F012 (Thumb pointer 0x0802F013)
+    "00 00"      # alignment/padding
+    "05 E9 02 08" # return to 0x0802E904 (Thumb pointer)
 )
-assert len(cave_code) == 32
-assert rom[off(cave):off(cave)+len(cave_code)] == b"\xFF"*len(cave_code), "Chosen code cave is not empty."
-# The trampoline literal points to the Thumb entry of the code cave.
-trampoline = bytes.fromhex("01 48 00 47 00 00") + (cave | 1).to_bytes(4,"little")
+assert len(cave_code) == 36
+assert rom[off(cave):off(cave)+len(cave_code)] == b"\\xFF"*len(cave_code), "Chosen code cave is not empty."
 rom[off(site):off(site)+len(trampoline)] = trampoline
 rom[off(cave):off(cave)+len(cave_code)] = cave_code
 
