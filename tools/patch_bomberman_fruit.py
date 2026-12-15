@@ -51,7 +51,7 @@ cave_code = bytes.fromhex(
     "01 49"      # ldr r1,[pc,#4] -> literal at +32
     "08 47"      # bx r1
     "00 00"      # alignment/padding
-    "05 E9 02 08" # return to 0x0802E904 (Thumb pointer)
+    "09 E9 02 08" # resume at 0x0802E908, after original halfword conversion
 )
 assert len(cave_code) == 36
 assert rom[off(cave):off(cave)+len(cave_code)] == b"\xFF"*len(cave_code), "Chosen code cave is not empty."
