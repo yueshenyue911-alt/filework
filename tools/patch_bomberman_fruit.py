@@ -5,7 +5,7 @@ from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
 src = Path("bomberman.gba")
 rom = bytearray(src.read_bytes())
 BASE = 0x08000000
-EXPECTED_SHA = "40835f95321bfab34afe323316cae37ae1badddd9d50b8d79d9795738e87fbd"
+EXPECTED_SHA = "40835f95321bfab34afe323316cae37ae1badddd9d50b8d79d9795738e87fbd6"
 assert hashlib.sha256(rom).hexdigest() == EXPECTED_SHA, "Unexpected ROM revision; refusing to patch."
 def off(addr): return addr - BASE
 
