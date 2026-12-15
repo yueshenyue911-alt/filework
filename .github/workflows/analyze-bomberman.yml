@@ -4,6 +4,7 @@ on:
     paths:
       - ".github/workflows/analyze-bomberman.yml"
       - "tools/scan_bomberman_ram.py"
+      - "tools/scan_bomberman_growth.py"
   workflow_dispatch:
 jobs:
   inspect:
@@ -30,8 +31,9 @@ jobs:
                   print(f"STR {m.start():06X} {s[:160]}")
           PY
           python tools/scan_bomberman_ram.py
+          python tools/scan_bomberman_growth.py
       - uses: actions/upload-artifact@v4
         with:
-          name: bomberman-ram-xrefs
-          path: bomberman_ram_xrefs.txt
+          name: bomberman-growth-xrefs
+          path: bomberman_growth_xrefs.txt
           retention-days: 7
