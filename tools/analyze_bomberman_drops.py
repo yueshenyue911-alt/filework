@@ -60,7 +60,7 @@ for ins in insns:
     except Exception: pass
 
 out.append("\n===== FOCUSED GAMEPLAY CODE WINDOWS =====")
-for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0802F800,0x100),(0x08056200,0x170)]:
+for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0802F800,0x100),(0x08008100,0x360),(0x08007F80,0x1A0),(0x08007380,0x100),(0x08056200,0x170)]:
     lo, hi = addr-BASE, addr-BASE+size
     out.append(f"\n--- DUMP {addr:08X}-{addr+size:08X} ---")
     for x in md.disasm(ROM[lo:hi], addr):
