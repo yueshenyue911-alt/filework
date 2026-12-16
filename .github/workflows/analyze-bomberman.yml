@@ -8,6 +8,7 @@ on:
       - "tools/scan_bomberman_growth_effective.py"
       - "tools/disasm_bomberman_candidates.py"
       - "tools/patch_bomberman_fruit.py"
+      - "tools/analyze_bomberman_drops.py"
   workflow_dispatch:
 jobs:
   inspect:
@@ -38,6 +39,7 @@ jobs:
           python tools/scan_bomberman_growth_effective.py
           python tools/disasm_bomberman_candidates.py
           python tools/patch_bomberman_fruit.py
+          python tools/analyze_bomberman_drops.py
       - uses: actions/upload-artifact@v4
         with:
           name: bomberman-candidate-disasm-expanded
@@ -46,4 +48,5 @@ jobs:
             bomberman_growth_effective.txt
             bomberman_fruit_x100.gba
             myboy_fruit_x100_codes.txt
+            bomberman_drop_scan.txt
           retention-days: 7
