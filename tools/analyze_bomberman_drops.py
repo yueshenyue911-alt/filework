@@ -67,7 +67,7 @@ for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0
         out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
 
 out.append("\\n===== RNG CALLSITE CONTEXTS (0x080039DC) =====")
-for site in calls.get(0x08039DC, []):
+for site in calls.get(0x080039DC, []):
     off = site - BASE
     lo, hi = max(0x200, off - 0x38), min(CODE_END, off + 0x50)
     out.append(f"\\n--- RNG CALL {site:08X} ---")
