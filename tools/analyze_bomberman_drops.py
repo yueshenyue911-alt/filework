@@ -67,7 +67,7 @@ for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0
         out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
 
 out.append("\n===== DROP CANDIDATE CALL REFERENCES =====")
-for target in [0x08008290,0x08008234,0x0800806c,0x080075ec,0x080075a4]:
+for target in [0x0802eac4,0x0802e4b8,0x08003f50,0x08008290,0x08008234,0x0800806c,0x080075ec,0x080075a4]:
     out.append(f"TARGET {target:08X} SITES " + ",".join(f"{x:08X}" for x in calls.get(target, [])))
 
 out.append("\n===== RNG CALLSITE CONTEXTS (0x080039DC) =====")
