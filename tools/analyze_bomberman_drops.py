@@ -9,16 +9,12 @@ CODE_END = min(len(ROM), 0x80000)
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_LITTLE_ENDIAN)
 md.detail = True
 md.skipdata = True
-
 insns = list(md.disasm(ROM[0x200:CODE_END], BASE + 0x200))
 calls = defaultdict(list)
 for ins in insns:
     if ins.mnemonic == "bl":
-        try:
-            target = int(ins.op_str.split("#")[-1], 16)
-            calls[target].append(ins.address)
-        except Exception:
-            pass
+        try: calls[int(ins.op_str.split("#")[-1], 16)].append(ins.address)
+        except Exception: pass
 
 out = [f"ROM_SIZE={len(ROM)} CODE_SCAN={BASE+0x200:08X}-{BASE+CODE_END:08X} INSTRUCTIONS={len(insns)}"]
 out.append("\n===== MOST CALLED BL TARGETS =====")
@@ -29,31 +25,41 @@ out.append("\n===== TARGET FUNCTION WINDOWS =====")
 selected = [(t,s) for t,s in sorted(calls.items(), key=lambda x: (-len(x[1]), x[0])) if len(s) >= 2][:180]
 for target, sites in selected:
     off = (target & ~1) - BASE
-    if not (0x200 <= off < CODE_END):
-        continue
-    lo, hi = max(0x200, off - 8), min(CODE_END, off + 0xA0)
-    out.append(f"\n--- TARGET {target:08X} CALLS={len(sites)} ---")
-    for ins in md.disasm(ROM[lo:hi], BASE + lo):
-        out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
+    if 0x200 <= off < CODE_END:
+        lo, hi = max(0x200, off - 8), min(CODE_END, off + 0xA0)
+        out.append(f"\n--- TARGET {target:08X} CALLS={len(sites)} ---")
+        for ins in md.disasm(ROM[lo:hi], BASE + lo):
+            out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
 
-out.append("\n===== RAM/ROM LITERAL LOADS IN CODE SCAN =====")
+# Show exact contexts around arithmetic helper calls; random selection often uses modulo.
+out.append("\n===== DIVISION HELPER CALLSITE CONTEXTS =====")
+for target in [0x080562F0, 0x08056368, 0x08056188]:
+    for site in calls.get(target, []):
+        off = site - BASE
+        lo, hi = max(0x200, off - 0x30), min(CODE_END, off + 0x30)
+        out.append(f"\n--- CALL {site:08X} -> {target:08X} ---")
+        for ins in md.disasm(ROM[lo:hi], BASE + lo):
+            out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
+
+# Locate references to GBA timer registers, which may seed or drive the game's PRNG.
+out.append("\n===== HARDWARE TIMER REGISTER REFERENCES =====")
 for ins in insns:
-    if ins.mnemonic != "ldr" or "[pc" not in ins.op_str:
-        continue
+    if ins.mnemonic != "ldr" or "[pc" not in ins.op_str: continue
     try:
         off = ins.address - BASE
         h = struct.unpack_from("<H", ROM, off)[0]
-        if (h & 0xF800) != 0x4800:
-            continue
-        pc = ((ins.address + 4) & ~3)
+        if (h & 0xF800) != 0x4800: continue
+        pc = (ins.address + 4) & ~3
         lit = pc + ((h & 0xFF) * 4)
         lo = lit - BASE
-        if 0 <= lo <= len(ROM)-4:
-            val = struct.unpack_from("<I", ROM, lo)[0]
-            if 0x02000000 <= val < 0x02050000 or 0x08000000 <= val < 0x09000000:
-                out.append(f"{ins.address:08X}: {ins.mnemonic} {ins.op_str} -> {val:08X}")
-    except Exception:
-        pass
+        if not 0 <= lo <= len(ROM)-4: continue
+        val = struct.unpack_from("<I", ROM, lo)[0]
+        if 0x04000100 <= val <= 0x0400010F:
+            out.append(f"\n--- TIMER LDR {ins.address:08X} -> {val:08X} ---")
+            siteoff = ins.address - BASE
+            for x in md.disasm(ROM[max(0x200,siteoff-0x30):min(CODE_END,siteoff+0x50)], BASE+max(0x200,siteoff-0x30)):
+                out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
+    except Exception: pass
 
 Path("bomberman_drop_scan.txt").write_text("\n".join(out), encoding="utf-8")
 print(f"Disassembled {len(insns)} instructions; found {sum(map(len,calls.values()))} BL calls across {len(calls)} targets.")
