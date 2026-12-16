@@ -66,13 +66,13 @@ for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0
     for x in md.disasm(ROM[lo:hi], addr):
         out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
 
-out.append("\\n===== RNG CALLSITE CONTEXTS (0x080039DC) =====")
+out.append("\n===== RNG CALLSITE CONTEXTS (0x080039DC) =====")
 for site in calls.get(0x080039DC, []):
     off = site - BASE
     lo, hi = max(0x200, off - 0x38), min(CODE_END, off + 0x50)
-    out.append(f"\\n--- RNG CALL {site:08X} ---")
+    out.append(f"\n--- RNG CALL {site:08X} ---")
     for x in md.disasm(ROM[lo:hi], BASE + lo):
         out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
 
-Path("bomberman_drop_scan.txt").write_text("\\n".join(out), encoding="utf-8")
+Path("bomberman_drop_scan.txt").write_text("\n".join(out), encoding="utf-8")
 print(f"Disassembled {len(insns)} instructions; found {sum(map(len,calls.values()))} BL calls across {len(calls)} targets.")
