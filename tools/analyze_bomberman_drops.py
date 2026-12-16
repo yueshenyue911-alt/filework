@@ -60,11 +60,15 @@ for ins in insns:
     except Exception: pass
 
 out.append("\n===== FOCUSED GAMEPLAY CODE WINDOWS =====")
-for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0802F800,0x100),(0x08008100,0x360),(0x08007F80,0x1A0),(0x08007380,0x100),(0x08056200,0x170)]:
+for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0802F800,0x100),(0x08008100,0x360),(0x08007F80,0x1A0),(0x08007380,0x100),(0x08007480,0x200),(0x08008060,0x100),(0x08056200,0x170)]:
     lo, hi = addr-BASE, addr-BASE+size
     out.append(f"\n--- DUMP {addr:08X}-{addr+size:08X} ---")
     for x in md.disasm(ROM[lo:hi], addr):
         out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
+
+out.append("\n===== DROP CANDIDATE CALL REFERENCES =====")
+for target in [0x08008290,0x08008234,0x0800806c,0x080075ec,0x080075a4]:
+    out.append(f"TARGET {target:08X} SITES " + ",".join(f"{x:08X}" for x in calls.get(target, [])))
 
 out.append("\n===== RNG CALLSITE CONTEXTS (0x080039DC) =====")
 for site in calls.get(0x080039DC, []):
