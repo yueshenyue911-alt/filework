@@ -31,7 +31,6 @@ for target, sites in selected:
         for ins in md.disasm(ROM[lo:hi], BASE + lo):
             out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
 
-# Show exact contexts around arithmetic helper calls; random selection often uses modulo.
 out.append("\n===== DIVISION HELPER CALLSITE CONTEXTS =====")
 for target in [0x080562F0, 0x08056368, 0x08056188]:
     for site in calls.get(target, []):
@@ -41,7 +40,6 @@ for target in [0x080562F0, 0x08056368, 0x08056188]:
         for ins in md.disasm(ROM[lo:hi], BASE + lo):
             out.append(f"{ins.address:08X}: {ins.mnemonic:<8} {ins.op_str}")
 
-# Locate references to GBA timer registers, which may seed or drive the game's PRNG.
 out.append("\n===== HARDWARE TIMER REGISTER REFERENCES =====")
 for ins in insns:
     if ins.mnemonic != "ldr" or "[pc" not in ins.op_str: continue
@@ -60,6 +58,13 @@ for ins in insns:
             for x in md.disasm(ROM[max(0x200,siteoff-0x30):min(CODE_END,siteoff+0x50)], BASE+max(0x200,siteoff-0x30)):
                 out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
     except Exception: pass
+
+out.append("\n===== FOCUSED GAMEPLAY CODE WINDOWS =====")
+for addr, size in [(0x0802F300,0x220),(0x0802F400,0x100),(0x0802F560,0x120),(0x0802F800,0x100),(0x08056200,0x170)]:
+    lo, hi = addr-BASE, addr-BASE+size
+    out.append(f"\n--- DUMP {addr:08X}-{addr+size:08X} ---")
+    for x in md.disasm(ROM[lo:hi], addr):
+        out.append(f"{x.address:08X}: {x.mnemonic:<8} {x.op_str}")
 
 Path("bomberman_drop_scan.txt").write_text("\n".join(out), encoding="utf-8")
 print(f"Disassembled {len(insns)} instructions; found {sum(map(len,calls.values()))} BL calls across {len(calls)} targets.")
