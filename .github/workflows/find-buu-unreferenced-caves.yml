@@ -34,23 +34,24 @@ jobs:
                   while j<len(rom) and rom[j]==val: j+=1
                   if j-i>=32 and base+i<=0x084221AC: runs.append((base+i,base+j,val,j-i))
                   i=j
-          # map candidate run by start/end; count pointer-like data references in all ROM words
-          raw={i:[] for i in range(len(runs))}
-          rel={i:[] for i in range(len(runs))}
+          # Efficient interval lookup for pointer references.
+          import bisect
+          starts=[x[0] for x in runs]
+          raw=[[] for _ in runs]; rel=[[] for _ in runs]
           for off in range(0,len(rom)-4,2):
-              v=int.from_bytes(rom[off:off+4],'little'); src=base+off
-              for i,(lo,hi,val,n) in enumerate(runs):
-                  if lo<=v<hi: raw[i].append(src)
+              src=base+off; v=int.from_bytes(rom[off:off+4],'little')
+              k=bisect.bisect_right(starts,v)-1
+              if k>=0 and v<runs[k][1]: raw[k].append(src)
               if off<0x54000:
                   dest=(src+v)&0xffffffff
-                  for i,(lo,hi,val,n) in enumerate(runs):
-                      if lo<=dest<hi: rel[i].append(src)
+                  k=bisect.bisect_right(starts,dest)-1
+                  if k>=0 and dest<runs[k][1]: rel[k].append(src)
           md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
           ins=[]
           for off in range(0,0x54000,2):
               x=next(md.disasm(rom[off:off+4],base+off,count=1),None)
               if x: ins.append(x)
-          lit={i:[] for i in range(len(runs))}
+          lit=[[] for _ in runs]
           for x in ins:
               if not x.mnemonic.lower().startswith('ldr'): continue
               for op in x.operands:
@@ -58,8 +59,8 @@ jobs:
                       p=((x.address+4)&~3)+op.mem.disp-base
                       if 0<=p<=len(rom)-4:
                           v=int.from_bytes(rom[p:p+4],'little')
-                          for i,(lo,hi,val,n) in enumerate(runs):
-                              if lo<=v<hi: lit[i].append(x.address)
+                          k=bisect.bisect_right(starts,v)-1
+                          if k>=0 and v<runs[k][1]: lit[k].append(x.address)
           lines=[]
           for i,(lo,hi,val,n) in enumerate(runs):
               refs=len(raw[i])+len(rel[i])+len(lit[i])
