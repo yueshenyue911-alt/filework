@@ -148,8 +148,8 @@ jobs:
               str r3, [sp, #0]
               str r2, [sp, #4]
 
-              @ Reuse the game's map footprint collision checker.
-              ldr r0, =0x0804DD38
+              @ Reuse the game's map footprint collision checker (global field context).
+              ldr r0, =0x0871DD38
               ldr r0, [r0, #12]
               mov r1, sp
               adds r2, r5, #0
@@ -282,7 +282,7 @@ jobs:
               'Behavior:',
               '- Add ItPick tag 2 only when no enemy candidates exist and no target was already selected.',
               '- Preserve normal tag 0 enemy and tag 1 trigger paths.',
-              "- For tag 2, convert the cursor 8.8 coordinates to pixels, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.",
+              "- For tag 2, convert the cursor 8.8 coordinates to pixels, validate the player footprint using field context 0x0871DD38 and original map collision helper 0x080097C2, and move only when valid.",
               '- Invalid destination leaves the player at the original position.',
               '- At the end of the free landing, skip enemy attack and trigger activation.',
               '',
