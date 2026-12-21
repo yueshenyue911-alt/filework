@@ -1,0 +1,80 @@
+name: Trace Buu Fury Instant Transmission selector global
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/xref-buu-itselect-global.yml"
+permissions:
+  contents: read
+jobs:
+  xref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/in/original.gba' | sha256sum -c -
+      - name: Scan Thumb literal pools and global pointer references
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_OP_IMM, ARM_OP_MEM
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          targets={0x03000F90,0x0804D260,0x080222D6,0x08022192,0x080224B6,0x0804E334}
+          out=[]
+          for off in range(0,len(rom)-4,2):
+              addr=0x08000000+off
+              insns=list(md.disasm(rom[off:off+4],addr,count=1))
+              if not insns: continue
+              ins=insns[0]
+              found=[]
+              for op in ins.operands:
+                  if op.type==ARM_OP_IMM and (op.imm & 0xffffffff) in targets:
+                      found.append(op.imm & 0xffffffff)
+                  elif op.type==ARM_OP_MEM and op.mem.disp:
+                      # literal pool load is handled by checking PC-relative effective address below
+                      pass
+              if found:
+                  out.append(f'{addr:08X}: {ins.mnemonic} {ins.op_str} -> '+','.join(f'{x:08X}' for x in found))
+          # Raw aligned words that point at RAM globals or selector vtable.
+          for value in targets:
+              needle=struct.pack('<I',value); hits=[]; p=0
+              while True:
+                  p=rom.find(needle,p)
+                  if p<0: break
+                  hits.append(0x08000000+p); p+=1
+              out.append(f'RAW {value:08X}: '+','.join(f'{x:08X}' for x in hits[:500]))
+          Path('work/out/selector-global-xrefs.txt').write_text(chr(10).join(out)+chr(10))
+          print(chr(10).join(out))
+          PY
+      - name: Disassemble global reference neighborhoods
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, subprocess
+          text=Path('work/out/selector-global-xrefs.txt').read_text()
+          addrs=set()
+          for line in text.splitlines():
+              if line.startswith('RAW '): continue
+              m=re.match(r'([0-9A-F]{8}):',line)
+              if m: addrs.add(int(m.group(1),16))
+          for a in sorted(addrs):
+              start=max(0x08000000,a-0x100); stop=min(0x08800000,a+0x180)
+              subprocess.run(['arm-none-eabi-objdump','-D','-b','binary','-m','arm','--adjust-vma=0x08000000','-M','force-thumb',f'--start-address={start}',f'--stop-address={stop}','work/in/original.gba'],stdout=open(f'work/out/xref_{a:08X}.asm','w'),check=True)
+          PY
+      - name: Upload selector global xrefs
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-selector-global-xrefs
+          path: work/out/
+          retention-days: 7
