@@ -187,6 +187,35 @@ jobs:
           disasm it_activation_caller 0x0801A230 0x0801A310
           cat work/out/it_startit_call_target.asm
           cat work/out/it_state_transition.asm
+
+      - name: Map teleport selector input callbacks and free cursor path
+        run: |
+          set -euo pipefail
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
+          disasm it_selector_object_tail 0x08022370 0x08022880
+          disasm it_selector_object_helpers 0x08022450 0x08022780
+          disasm it_selector_ctor_and_dispatch 0x080220D8 0x08022380
+          disasm it_state_wrapper 0x0801BAA0 0x0801BB30
+          disasm it_skill_state_dispatch 0x0801A200 0x0801A360
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX
+          rom=Path("work/in/original.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM, CS_MODE_THUMB); md.detail=True
+          targets={0x080220DA,0x08022186,0x080222E0,0x08022368,0x08022470,0x0801BAB0,0x0801BB1A}
+          hits=[]
+          for off in range(0,len(rom)-4,2):
+              for ins in md.disasm(rom[off:off+4],0x08000000+off,count=1):
+                  if ins.id in (ARM_INS_BL,ARM_INS_BLX) and ins.operands and ins.operands[0].type==2:
+                      dst=ins.operands[0].imm & ~1
+                      if dst in targets: hits.append(f"{0x08000000+off:08X} -> {dst:08X}")
+          Path("work/out/selector-object-callers.txt").write_text("\\n".join(hits)+"\\n")
+          print("\\n".join(hits))
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
