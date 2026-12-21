@@ -95,6 +95,37 @@ jobs:
           disasm field_trigger_pick 0x080124C0 0x08012900
           disasm it_field_controller 0x0801BA00 0x0801BC80
           disasm skill14_activation 0x08022580 0x08022780
+
+      - name: Trace player update and input dispatch candidates
+        run: |
+          set -euo pipefail
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
+          # The public reconstruction places it_select inside Player::update, not in the selector animation object.
+          # Expand around input/state dispatch and movement helpers; these are candidates, not assumed function labels.
+          disasm player_update_candidate_a 0x0800D800 0x08010000
+          disasm player_update_candidate_b 0x08010000 0x08013000
+          disasm player_input_helper 0x0800DE00 0x0800E300
+          python3 - <<'PY'
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX
+          from pathlib import Path
+          rom=Path("work/in/original.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM, CS_MODE_THUMB); md.detail=True
+          targets={0x0800DE60,0x0801268A,0x08012960,0x0801B296,0x0801B638,0x0801B6B0,0x0801BB1A}
+          out=[]
+          for off in range(0, len(rom)-4, 2):
+              addr=0x08000000+off
+              for ins in md.disasm(rom[off:off+4], addr, count=1):
+                  if ins.id in (ARM_INS_BL, ARM_INS_BLX) and ins.operands and ins.operands[0].type == 2:
+                      dst=ins.operands[0].imm & ~1
+                      if dst in targets:
+                          out.append(f"{addr:08X}: {ins.mnemonic} {ins.op_str} -> {dst:08X}")
+          Path("work/out/expanded-thumb-callers.txt").write_text("\\n".join(out)+"\\n")
+          print("\\n".join(out))
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
