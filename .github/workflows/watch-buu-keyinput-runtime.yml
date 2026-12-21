@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone -q --depth 1 https://github.com/mgba-emu/mgba.git work/mgba
-          cmake -S work/mgba -B work/mgba/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_C_FLAGS_RELEASE='-O2 -DNDEBUG' -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_FFMPEG=OFF -DUSE_LUA=OFF -DUSE_EDITLINE=OFF -DUSE_ELF=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON -DBUILD_SHARED=OFF -DUSE_DEBUGGERS=ON
+          cmake -S work/mgba -B work/mgba/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS='-O1 -fPIC -fno-lto' -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_FFMPEG=OFF -DUSE_LUA=OFF -DUSE_EDITLINE=OFF -DUSE_ELF=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON -DBUILD_SHARED=OFF -DUSE_DEBUGGERS=ON
           ninja -C work/mgba/build
           DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
           gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
