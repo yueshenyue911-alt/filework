@@ -216,6 +216,31 @@ jobs:
           Path("work/out/selector-object-callers.txt").write_text("\\n".join(hits)+"\\n")
           print("\\n".join(hits))
           PY
+
+      - name: Decode teleport selector vtable and confirm/cancel callbacks
+        run: |
+          set -euo pipefail
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x08022620 --stop-address=0x08022A80 work/in/original.gba > work/out/it_selector_dispatch_tail.asm
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path("work/in/original.gba").read_bytes()
+          def u32(a): return struct.unpack_from('<I',rom,a-0x08000000)[0]
+          # Constructor at 0x080220DA installs this self-relative vtable.
+          base=0x08022398
+          out=[]
+          for i in range(12):
+              slot=base+4*i; rel=struct.unpack_from('<i',rom,slot-0x08000000)[0]
+              target=(slot+rel)&0xffffffff
+              out.append(f"slot {i:02d} @ {slot:08X}: rel {rel:+#x} -> {target:08X} (code {target&~1:08X})")
+          Path('work/out/it-selector-vtable.txt').write_text('\\n'.join(out)+'\\n')
+          print('\\n'.join(out))
+          for a,n in [(0x080224AE,0x150),(0x08022186,0x180),(0x08022644,0x100)]:
+              off=a-0x08000000
+              Path(f'work/out/raw_{a:08X}.bin').write_bytes(rom[off:off+n])
+          PY
+          cat work/out/it-selector-vtable.txt
+          cat work/out/it_selector_dispatch_tail.asm
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
