@@ -1,0 +1,50 @@
+name: Scan Buu Fury ROM free space
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/scan-buu-rom-free-space.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Find blank regions suitable for Thumb stubs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          rom=Path('work/original.gba').read_bytes(); base=0x08000000
+          out=[]
+          for val in (0xFF,0x00):
+              i=0
+              while i<len(rom):
+                  if rom[i]!=val: i+=1; continue
+                  j=i+1
+                  while j<len(rom) and rom[j]==val: j+=1
+                  if j-i>=24:
+                      out.append((j-i,base+i,base+j-1,val))
+                  i=j
+          out.sort(reverse=True)
+          lines=[f'len={n:7d} {a:08X}-{b:08X} byte={v:02X}' for n,a,b,v in out[:400]]
+          Path('work/out/free-space-runs.txt').write_text('\n'.join(lines)+'\n')
+          near=[]
+          for n,a,b,v in out:
+              if n>=8 and ((0x08021000<=a<=0x08023000) or (0x0801B000<=a<=0x0801C200) or (0x08000000<=a<=0x08400000)):
+                  near.append(f'len={n:7d} {a:08X}-{b:08X} byte={v:02X}')
+          Path('work/out/free-space-near-patch-sites.txt').write_text('\n'.join(near[:500])+'\n')
+          print('\n'.join(near[:160]))
+          PY
+      - name: Upload free-space map
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-free-space-map
+          path: work/out/
+          retention-days: 7
