@@ -51,6 +51,33 @@ jobs:
           disasm trigger_selection 0x08012580 0x080127A0
           cat work/out/it_selector_nearby.asm
           cat work/out/player_try_move.asm
+
+      - name: Trace Thumb call sites and selector state transitions
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX
+          from pathlib import Path
+          rom=Path("work/in/original.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+          md.detail=True
+          targets={0x0801B638,0x0801B6B0,0x0801B81A,0x0801B880,0x0801BB1A,0x080097C2,0x08012960}
+          out=[]
+          for off in range(0, len(rom)-4, 2):
+              addr=0x08000000+off
+              for ins in md.disasm(rom[off:off+4], addr, count=1):
+                  if ins.id in (ARM_INS_BL, ARM_INS_BLX) and ins.operands and ins.operands[0].type == 2:
+                      dst=ins.operands[0].imm & ~1
+                      if dst in targets:
+                          out.append(f"{addr:08X}: {ins.mnemonic} {ins.op_str} -> {dst:08X}")
+          Path("work/out/thumb-callers.txt").write_text("\\n".join(out)+"\\n")
+          print("\\n".join(out))
+          PY
+          disasm it_selector_state 0x0801B400 0x0801B900
+          disasm it_field_controller 0x0801BA00 0x0801BC80
+          disasm skill14_activation 0x08022580 0x08022780
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
