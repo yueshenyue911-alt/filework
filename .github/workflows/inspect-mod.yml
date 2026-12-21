@@ -1,0 +1,65 @@
+name: Inspect and prepare Mod 1.5.3
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-mod.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original APKS release asset
+        run: |
+          mkdir -p work
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1/_1.5.3.apks' -o work/original.apks
+          sha256sum work/original.apks | tee work/source-sha256.txt
+      - name: Inspect APKS container and split APKs
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib
+          src=pathlib.Path('work/original.apks')
+          out=pathlib.Path('work/splits'); out.mkdir()
+          with zipfile.ZipFile(src) as z:
+              names=z.namelist()
+              (pathlib.Path('work/container-list.txt')).write_text('\n'.join(names))
+              for n in names:
+                  if n.lower().endswith('.apk'):
+                      target=out/pathlib.Path(n).name
+                      target.write_bytes(z.read(n))
+          print('APK entries:', len(list(out.glob('*.apk'))))
+          PY
+          sudo apt-get update
+          sudo apt-get install -y apktool aapt
+          mkdir -p work/decoded
+          for f in work/splits/*.apk; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .apk)
+            echo "===== $n =====" >> work/apk-metadata.txt
+            aapt dump badging "$f" >> work/apk-metadata.txt 2>&1 || true
+            apktool d -f "$f" -o "work/decoded/$n" >/dev/null 2>&1 || true
+          done
+      - name: Search likely currency identifiers and game metadata
+        run: |
+          {
+            echo '=== APK metadata ==='
+            cat work/apk-metadata.txt 2>/dev/null || true
+            echo '=== Currency-related strings and code references ==='
+            grep -RniE 'gold|coin|money|currency|gem|金币|金钱|货币|所持金|余额' work/decoded 2>/dev/null | head -n 1500 || true
+            echo '=== Package and manifest files ==='
+            find work/decoded -name AndroidManifest.xml -o -name strings.xml | head -n 200
+          } > work/analysis-report.txt
+          cat work/analysis-report.txt
+      - name: Upload inspection report and original split APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-1.5.3-inspection
+          path: |
+            work/analysis-report.txt
+            work/apk-metadata.txt
+            work/container-list.txt
+            work/source-sha256.txt
+            work/splits/
+          retention-days: 7
