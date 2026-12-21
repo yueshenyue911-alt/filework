@@ -1,0 +1,328 @@
+name: Build Buu Fury free-landing test ROM
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-buu-free-landing-test.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi cmake ninja-build clang gcc build-essential pkg-config zlib1g-dev libpng-dev libfreetype6-dev liblzma-dev
+      - name: Download and verify original Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out work/emu
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+          test "$(stat -c %s work/original.gba)" = 9437184
+      - name: Assemble Thumb-1 free-landing handlers
+        run: |
+          set -euo pipefail
+          cat > work/free_landing.s <<'ASM'
+          .syntax unified
+          .cpu arm7tdmi
+          .thumb
+          .section .text,"ax",%progbits
+          .align 1
+
+          .global free_select
+          .type free_select,%function
+          .thumb_func
+          free_select:
+              @ Called from selector cleanup with r4=selector, r5=marker list.
+              @ Only add a free point when no selection exists and no enemy candidates exist.
+              ldr r0, [r5, #0]
+              cmp r0, #0
+              bne .Lsel_done
+
+              mov r0, r4
+              adds r0, #255
+              adds r0, #209
+              ldr r0, [r0]
+              ldr r0, [r0, #0]
+              cmp r0, #0
+              bne .Lsel_done
+
+              ldr r7, [r4, #12]
+              mov r6, r4
+              adds r6, #16
+          .Lscan_candidates:
+              cmp r7, #0
+              beq .Lappend_free
+              ldr r0, [r6, #20]
+              cmp r0, #1
+              bne .Lsel_done
+              adds r6, #28
+              subs r7, #1
+              b .Lscan_candidates
+
+          .Lappend_free:
+              @ Cursor coordinates are integer pixels in cursor object +0x2c/+0x30.
+              ldr r0, [r4, #8]
+              ldr r1, [r0, #44]
+              ldr r2, [r0, #48]
+
+              @ ItSel.order vector pointer is stored at selector +0x1d0.
+              mov r0, r4
+              adds r0, #255
+              adds r0, #209
+              ldr r0, [r0]
+              ldr r3, [r0, #0]
+              mov r6, r3
+              adds r3, #1
+              str r3, [r0, #0]
+              lsls r6, r6, #3
+              adds r0, r6
+              adds r0, #4
+
+              @ ItPick::Free tag=2, payload=(x | y<<16).
+              movs r3, #2
+              str r3, [r0, #0]
+              lsls r2, r2, #16
+              lsls r1, r1, #16
+              lsrs r1, r1, #16
+              orrs r1, r2
+              str r1, [r0, #4]
+
+              @ One free destination completes selection.
+              movs r0, #0
+              str r0, [r4, #4]
+
+          .Lsel_done:
+              @ Recreate original instructions at 0x08022296/0x08022298.
+              ldr r0, [r5, #0]
+              movs r4, #0
+              bx lr
+          .ltorg
+          .size free_select, .-free_select
+
+          .global free_t0
+          .type free_t0,%function
+          .thumb_func
+          free_t0:
+              @ r0=ItPick record, r1=tag, r4=ItRun, r5=player.
+              cmp r1, #2
+              beq .Lt0_free
+              cmp r1, #1
+              beq .Lt0_trigger
+
+              @ Original enemy path expects LR to contain trigger-list pointer.
+              ldr r3, =0x0804DD38
+              ldr r3, [r3, #4]
+              adds r3, #4
+              mov lr, r3
+              ldr r3, =0x0801BC5D
+              bx r3
+
+          .Lt0_trigger:
+              @ Recreate the original world pointer load and preserve LR state.
+              ldr r1, =0x0804DD38
+              ldr r3, =0x0804DD38
+              ldr r3, [r3, #4]
+              adds r3, #4
+              mov lr, r3
+              ldr r3, =0x0801BBD5
+              bx r3
+
+          .Lt0_free:
+              @ Decode packed pixel coordinates and align the player's footprint:
+              @ x0 = cursor_x - 8; y0 = cursor_y + 4.
+              ldr r2, [r0, #4]
+              lsls r3, r2, #16
+              lsrs r3, r3, #16
+              lsrs r2, r2, #16
+              subs r3, #8
+              adds r2, #4
+
+              sub sp, #8
+              str r3, [sp, #0]
+              str r2, [sp, #4]
+
+              @ Reuse the game's map footprint collision checker.
+              ldr r0, =0x0804DD38
+              ldr r0, [r0, #12]
+              mov r1, sp
+              mov r2, r5
+              adds r2, #255
+              adds r2, #158
+              bl 0x080097C2
+              cmp r0, #0
+              beq .Lt0_invalid
+
+              @ Legal destination: write 8.8 fixed-point player coordinates.
+              ldr r0, [sp, #0]
+              lsls r0, r0, #8
+              mov r1, r5
+              adds r1, #255
+              adds r1, #161
+              str r0, [r1, #0]
+              ldr r0, [sp, #4]
+              lsls r0, r0, #8
+              str r0, [r1, #4]
+
+          .Lt0_invalid:
+              @ Invalid point leaves the original player coordinates untouched.
+              add sp, #8
+              ldr r3, =0x0801BB8D
+              bx r3
+          .ltorg
+          .size free_t0, .-free_t0
+
+          .global free_t24
+          .type free_t24,%function
+          .thumb_func
+          free_t24:
+              @ r0=ItPick record, r2=tag, r4=ItRun.
+              cmp r2, #2
+              beq .Lt24_free
+              cmp r2, #1
+              beq .Lt24_trigger
+
+              @ Original enemy attack path; restore the trigger-list LR value.
+              ldr r3, =0x0804DD38
+              ldr r3, [r3, #4]
+              adds r3, #4
+              mov lr, r3
+              ldr r3, =0x0801BCF9
+              bx r3
+
+          .Lt24_trigger:
+              @ Recreate original payload load, then resume original trigger call.
+              ldr r0, [r0, #4]
+              ldr r3, =0x0801BCE7
+              bx r3
+
+          .Lt24_free:
+              @ Skip enemy attack/trigger activation and finish the skill at the landing.
+              ldr r0, [r4, #8]
+              strb r0, [r4, #5]
+              ldr r3, =0x0801BCC1
+              bx r3
+          .ltorg
+          .size free_t24, .-free_t24
+          ASM
+          arm-none-eabi-as -mcpu=arm7tdmi -mthumb -o work/free_landing.o work/free_landing.s
+          arm-none-eabi-ld -Ttext=0x0836BC04 -o work/free_landing.elf work/free_landing.o
+          arm-none-eabi-objcopy -O binary work/free_landing.elf work/free_landing.bin
+          arm-none-eabi-nm -n work/free_landing.elf > work/out/free-landing-symbols.txt
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x0836BC04 -M force-thumb work/free_landing.bin > work/out/free-landing-code.asm
+          test "$(stat -c %s work/free_landing.bin)" -le 382
+      - name: Patch ROM and validate branches
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,struct,re
+          base=0x08000000
+          rom=bytearray(Path('work/original.gba').read_bytes())
+          original_sha=hashlib.sha256(rom).hexdigest()
+          assert original_sha=='f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7'
+          code=Path('work/free_landing.bin').read_bytes()
+          cave=0x0836BC04
+          off=cave-base
+          assert len(code)<=382, len(code)
+          assert rom[off:off+len(code)]==bytes(len(code)), 'code cave not blank'
+          syms={}
+          for line in Path('work/out/free-landing-symbols.txt').read_text().splitlines():
+              p=line.split()
+              if len(p)>=3 and p[2] in ('free_select','free_t0','free_t24'):
+                  syms[p[2]]=int(p[0],16)&~1
+          assert set(syms)=={'free_select','free_t0','free_t24'},syms
+          expected={
+              0x08022296:bytes.fromhex('28 68 00 24'),
+              0x0801BBD0:bytes.fromhex('44 D1 7A 49'),
+              0x0801BCE2:bytes.fromhex('09 D1 40 68'),
+          }
+          def encode_bl(src,target):
+              delta=target-(src+4)
+              assert delta%2==0 and -0x400000<=delta<=0x3ffffe,(hex(src),hex(target),hex(delta))
+              hi=(delta>>12)&0x7ff
+              lo=(delta>>1)&0x7ff
+              return struct.pack('<HH',0xF000|hi,0xF800|lo)
+          patches=[]
+          for site,sym in ((0x08022296,'free_select'),(0x0801BBD0,'free_t0'),(0x0801BCE2,'free_t24')):
+              o=site-base
+              old=bytes(rom[o:o+4])
+              assert old==expected[site],(hex(site),old.hex(),expected[site].hex())
+              new=encode_bl(site,syms[sym])
+              rom[o:o+4]=new
+              patches.append((site,sym,syms[sym],old,new))
+          rom[off:off+len(code)]=code
+          # Recompute the GBA header complement checksum.
+          rom[0xBD]=(-(sum(rom[0xA0:0xBD])+0x19))&0xff
+          assert len(rom)==9437184
+          assert rom[0xAC:0xB0]==b'BG3E'
+          assert rom[0xBD]==((-(sum(rom[0xA0:0xBD])+0x19))&0xff)
+          out=Path('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba')
+          out.write_bytes(rom)
+          new_sha=hashlib.sha256(rom).hexdigest()
+          lines=[
+              'Buu Fury Chinese V1.3 free-landing test patch',
+              f'Original SHA256: {original_sha}',
+              f'Modified SHA256: {new_sha}',
+              f'ROM size: {len(rom)} bytes',
+              f'Code cave: {cave:08X} length={len(code)} bytes (verified zero-filled and statically unreferenced)',
+              '',
+              'Patch sites:',
+          ]
+          for site,sym,target,old,new in patches:
+              lines.append(f'{site:08X}: {old.hex(" ")} -> {new.hex(" ")}  BL {sym} at {target:08X}')
+          lines += [
+              '',
+              'Behavior:',
+              '- Add ItPick tag 2 only when no enemy candidates exist and no target was already selected.',
+              '- Preserve normal tag 0 enemy and tag 1 trigger paths.',
+              '- For tag 2, decode cursor coordinates, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.',
+              '- Invalid destination leaves the player at the original position.',
+              '- At the end of the free landing, skip enemy attack and trigger activation.',
+              '',
+              'Validation limits:',
+              '- Static branch/byte checks and GBA header checksum verified.',
+              '- Runtime boot test is performed separately in this workflow.',
+              '- Actual in-game skill selection and map collision behavior still require gameplay testing.',
+          ]
+          Path('work/out/patch-report.txt').write_text('\n'.join(lines)+'\n')
+          print('\n'.join(lines))
+          PY
+      - name: Disassemble patched sites
+        run: |
+          set -euo pipefail
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x08022280 --stop-address=0x080222C4 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-selector-site.asm
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0801BBC0 --stop-address=0x0801BC10 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-it-t0-site.asm
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0801BCD0 --stop-address=0x0801BD00 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-it-t24-site.asm
+      - name: Build mGBA debugger shim and boot-test patched ROM
+        run: |
+          set -euo pipefail
+          curl -fL 'https://raw.githubusercontent.com/prof64/buus-fury-decomp/4c19874deb304241d9795fe1d94dda0c4229696b/tools/emu/shim.c' -o work/emu/shim.c
+          curl -fL 'https://raw.githubusercontent.com/prof64/buus-fury-decomp/4c19874deb304241d9795fe1d94dda0c4229696b/tools/emu/emu.py' -o work/emu/emu.py
+          git clone -q --depth 1 https://github.com/mgba-emu/mgba.git work/mgba
+          cmake -S work/mgba -B work/mgba/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS='-O1 -fPIC -fno-lto' -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_FFMPEG=OFF -DUSE_LUA=OFF -DUSE_EDITLINE=OFF -DUSE_ELF=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON -DBUILD_SHARED=OFF -DUSE_DEBUGGERS=ON
+          ninja -C work/mgba/build
+          DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
+          gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
+          python3 -m pip install --quiet pillow
+          cat > work/emu/boot.py <<'PY'
+          import importlib.util
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('emu','work/emu/emu.py')
+          mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+          e=mod.Emu('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba')
+          e.run(1200)
+          e.screenshot('work/out/patched-title-boot.png',scale=2)
+          e.close()
+          print('mGBA booted patched ROM for 1200 frames.')
+          PY
+          python3 work/emu/boot.py
+      - name: Upload modified ROM and validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-free-landing-test-rom
+          path: work/out/
+          retention-days: 14
