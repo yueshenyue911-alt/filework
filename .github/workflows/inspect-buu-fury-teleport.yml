@@ -295,6 +295,32 @@ jobs:
             arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > "work/out/vtable_${target}.asm"
           done < work/out/vtable-targets.txt
           cat work/out/vtables-decoded.txt
+
+      - name: Decode skill-state wrapper callbacks
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          base=0x0804DD38
+          lines=[]; targets=[]
+          for i in range(12):
+              slot=base+4*i
+              rel=struct.unpack_from('<i',rom,slot-0x08000000)[0]
+              target=(base+rel)&0xffffffff
+              code=target&~1
+              targets.append(code)
+              lines.append(f'state slot {i:02d}: {target:08X} code {code:08X}')
+          Path('work/out/skill-state-vtable.txt').write_text(chr(10).join(lines)+chr(10))
+          Path('work/out/skill-state-targets.txt').write_text(chr(10).join(f'{x:08X}' for x in targets)+chr(10))
+          print(chr(10).join(lines))
+          PY
+          while read -r target; do
+            [ -n "$target" ] || continue
+            start=$((16#$target)); stop=$((start+0x100))
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/state-callback.asm
+          done < work/out/skill-state-targets.txt
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
