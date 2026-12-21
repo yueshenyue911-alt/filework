@@ -470,6 +470,20 @@ jobs:
             start=$((16#$target)); stop=$((start+0x140))
             arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/player-vtable-callback.asm
           done < work/out/player-object-vtable-targets.txt
+
+      - name: Inspect player state dispatch and free-selection confirmation
+        run: |
+          set -euo pipefail
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
+          disasm player_state_tick 0x0800EF08 0x0800EF94
+          disasm player_update_vtable_slot 0x08010BD2 0x08010C20
+          disasm skill_wrapper_update 0x080162DA 0x08016480
+          disasm player_object_slot3 0x0801003A 0x08010180
+          cat work/out/player_state_tick.asm
+          cat work/out/skill_wrapper_update.asm
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
