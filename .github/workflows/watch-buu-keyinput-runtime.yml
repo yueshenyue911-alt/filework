@@ -31,7 +31,7 @@ jobs:
           ninja -C work/mgba/build
           DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
           sudo apt-get install -y lld
-          clang -O2 -flto -fuse-ld=lld -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
+          gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
       - name: Watch hardware key register during boot and input
         run: |
           set -euo pipefail
