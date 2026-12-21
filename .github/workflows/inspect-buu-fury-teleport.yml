@@ -377,6 +377,41 @@ jobs:
             start=$((16#$target)); stop=$((start+0x100))
             arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/runstate_${target}.asm
           done
+
+      - name: Locate player update dispatcher via global object references
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          globals_={0x03001C34:'player_ptr',0x03001C50:'object_list',0x03001BB0:'enemy_list',0x030019BC:'camera'}
+          out=[]
+          for val,name in globals_.items():
+              needle=struct.pack('<I',val)
+              refs=[]; start=0
+              while True:
+                  off=rom.find(needle,start)
+                  if off<0: break
+                  refs.append(0x08000000+off); start=off+1
+              out.append(name+' '+f'{val:08X} refs='+','.join(f'{x:08X}' for x in refs[:80]))
+          callers=[]
+          for off in range(0,len(rom)-4,2):
+              addr=0x08000000+off
+              for ins in md.disasm(rom[off:off+4],addr,count=1):
+                  if ins.id in (ARM_INS_BL,ARM_INS_BLX) and ins.operands and ins.operands[0].type==2:
+                      dst=ins.operands[0].imm & ~1
+                      if dst in (0x0800EF08,0x08011192,0x0800A95A,0x0801BB1A):
+                          callers.append(f'{addr:08X} -> {dst:08X}')
+          Path('work/out/player-global-literal-refs.txt').write_text(chr(10).join(out)+chr(10))
+          Path('work/out/player-update-callers.txt').write_text(chr(10).join(callers)+chr(10))
+          print(chr(10).join(out)); print(chr(10).join(callers))
+          PY
+          cat work/out/player-global-literal-refs.txt
+          cat work/out/player-update-callers.txt
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
