@@ -308,15 +308,96 @@ jobs:
           git clone -q --depth 1 https://github.com/mgba-emu/mgba.git work/mgba
           cmake -S work/mgba -B work/mgba/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS='-O1 -fPIC -fno-lto' -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_FFMPEG=OFF -DUSE_LUA=OFF -DUSE_EDITLINE=OFF -DUSE_ELF=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON -DBUILD_SHARED=OFF -DUSE_DEBUGGERS=ON
           ninja -C work/mgba/build
+          cat >> work/emu/shim.c <<'C'
+          void emu_set_cpsr(struct Emu* emu, uint32_t v) {
+              emu->core->cpu->cpsr.packed = v;
+          }
+          C
           DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
           gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
           python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          rom=bytearray(Path('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba').read_bytes())
+          valid=bytearray(rom); valid[0x097C2:0x097C6]=bytes.fromhex('01 20 70 47')
+          invalid=bytearray(rom); invalid[0x097C2:0x097C6]=bytes.fromhex('00 20 70 47')
+          Path('work/out/test-collision-valid.gba').write_bytes(valid)
+          Path('work/out/test-collision-invalid.gba').write_bytes(invalid)
+          PY
           cat > work/emu/boot.py <<'PY'
-          import importlib.util
+          import importlib.util, ctypes
           from pathlib import Path
           spec=importlib.util.spec_from_file_location('emu','work/emu/emu.py')
           mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-          e=mod.Emu('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba')
+          ROM='work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba'
+          def new_emu(path):
+              e=mod.Emu(path)
+              e.run(1)
+              e.L.emu_set_cpsr.argtypes=[ctypes.c_void_p,ctypes.c_uint32]
+              e.L.emu_set_cpsr.restype=None
+              e.L.emu_set_cpsr(e.h,e.reg(16)|0x20)
+              e.w16(0x02004000,0xE7FE)  # Thumb infinite-loop sentinel
+              e.w16(0x02004100,0x4770)  # Thumb bx lr test callback
+              return e
+          def enter(e,pc,regs,sp=0x03007F00):
+              e.set_reg(13,sp)
+              e.set_reg(14,0x02004001)
+              for n,v in regs.items(): e.set_reg(n,v)
+              e.set_reg(15,pc)
+              e.step(300)
+          def selector_test(candidate_tag=None):
+              e=new_emu(ROM)
+              sel,cursor,order=0x02001000,0x02002000,0x02003000
+              e.w32(sel+4,1); e.w32(sel+8,cursor); e.w32(sel+12,0 if candidate_tag is None else 1)
+              e.w32(sel+0x1D0,order); e.w32(sel+0x1D4,0); e.w32(order,0)
+              e.w32(cursor+44,168<<8); e.w32(cursor+48,142<<8)
+              if candidate_tag is not None: e.w32(sel+16+20,candidate_tag)
+              enter(e,0x0836BC04,{4:sel,5:sel+0x1D4})
+              count=e.r32(order); remaining=e.r32(sel+4)
+              if candidate_tag in (None,1):
+                  assert count==1,('free point not appended',candidate_tag,count)
+                  assert e.r32(order+4)==2
+                  assert e.r32(order+8)==((142<<16)|168),hex(e.r32(order+8))
+                  assert remaining==0
+              else:
+                  assert count==0,('enemy case incorrectly got free point',count)
+                  assert remaining==1
+              e.close()
+          selector_test(None)
+          selector_test(1)
+          selector_test(0)
+          print('PASS: selector appends free target only when there are no enemy candidates.')
+          def landing_test(path,valid):
+              e=new_emu(path)
+              player,run,pick=0x02006000,0x02007000,0x02008000
+              sp=0x03007E80
+              e.w8(player+0x19D,16); e.w8(player+0x19E,8)
+              e.w32(player+0x1A0,160<<8); e.w32(player+0x1A4,150<<8)
+              e.w32(pick,2); e.w32(pick+4,(150<<16)|200)
+              e.w32(sp+108,run); e.w32(sp+112,player); e.w32(sp+116,0); e.w32(sp+120,0); e.w32(sp+124,0x02004001)
+              enter(e,0x0836BC66,{0:pick,1:2,4:run,5:player},sp)
+              x,y=e.r32(player+0x1A0),e.r32(player+0x1A4)
+              expected=(192<<8,154<<8) if valid else (160<<8,150<<8)
+              assert (x,y)==expected,(valid,hex(x),hex(y),tuple(hex(v) for v in expected))
+              e.close()
+          landing_test('work/out/test-collision-valid.gba',True)
+          landing_test('work/out/test-collision-invalid.gba',False)
+          print('PASS: legal landing moves; blocked landing leaves original coordinates unchanged.')
+          def finish_test():
+              e=new_emu(ROM)
+              player,run,pick,vtable=0x02006000,0x02007000,0x02008000,0x02005000
+              sp=0x03007E80
+              e.w32(player,vtable)
+              e.w32(vtable+40,(0x02004101-vtable)&0xffffffff)
+              e.w32(run+8,1); e.w8(run+5,0); e.w32(pick,2); e.w32(pick+4,0)
+              e.w32(sp+108,run); e.w32(sp+112,player); e.w32(sp+116,0); e.w32(sp+120,0); e.w32(sp+124,0x02004001)
+              enter(e,0x0836BCDC,{0:pick,2:2,4:run,5:player},sp)
+              assert e.r8(run+5)==1,('free target did not complete run',e.r8(run+5))
+              e.close()
+          finish_test()
+          print('PASS: free landing completes without entering enemy attack branch.')
+          # Separate clean boot screenshot of the delivered ROM.
+          e=mod.Emu(ROM)
           e.run(1200)
           e.screenshot('work/out/patched-title-boot.png',scale=2)
           e.close()
