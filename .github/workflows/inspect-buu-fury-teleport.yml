@@ -356,6 +356,27 @@ jobs:
             start=$((16#$target)); stop=$((start+0x180))
             arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > "work/out/playerstate_${target}.asm"
           done
+
+      - name: Decode confirmed Instant Transmission run-state vtable
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          for base,label,n in [(0x0804E334,'ItRun state',8),(0x0804DD38,'skill state wrapper',12)]:
+              out=[f'{label} vtable {base:08X}']
+              for i in range(n):
+                  rel=struct.unpack_from('<i',rom,base-0x08000000+4*i)[0]
+                  f=(base+rel)&0xffffffff
+                  out.append(f'[{i:02d}] {f:08X} code {f&~1:08X}')
+              print(chr(10).join(out))
+              Path('work/out/'+label.replace(' ','-')+'-vtable.txt').write_text(chr(10).join(out)+chr(10))
+          PY
+          for target in 0801BB1A 080162DA 0804E334 0804DD38; do
+            start=$((16#$target)); stop=$((start+0x100))
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/runstate_${target}.asm
+          done
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
