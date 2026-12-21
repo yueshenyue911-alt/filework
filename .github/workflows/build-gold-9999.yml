@@ -2,6 +2,9 @@ name: Build Demon Castle 9999 Gold Mod
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-gold-9999.yml'
 
 permissions:
   contents: write
