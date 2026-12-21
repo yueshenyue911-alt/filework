@@ -1,0 +1,52 @@
+name: Xref Buu Fury input helper
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/xref-buu-input-helper.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Search pointer tables and references
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          rom=Path('work/original.gba').read_bytes()
+          targets=[0x08021EF3,0x08021F0B,0x08021FDF,0x0802214F,0x08022187,0x08022193]
+          out=[]
+          for t in targets:
+              b=t.to_bytes(4,'little')
+              p=0; raw=[]
+              while True:
+                  p=rom.find(b,p)
+                  if p<0: break
+                  if p<0x54000: raw.append(0x08000000+p)
+                  p+=1
+              out.append(f'ABS {t:08X}: '+', '.join(f'{x:08X}' for x in raw))
+          for step in (2,4):
+              for t in targets:
+                  refs=[]
+                  for off in range(0,0x54000-4,step):
+                      slot=0x08000000+off
+                      v=int.from_bytes(rom[off:off+4],'little')
+                      if ((slot+v)&0xffffffff)==t: refs.append(slot)
+                  out.append(f'REL{step} {t:08X}: '+', '.join(f'{x:08X}' for x in refs))
+          Path('work/out/input-helper-xrefs.txt').write_text('\n'.join(out)+'\n')
+          print('\n'.join(out))
+          PY
+      - name: Upload pointer scan
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-input-helper-xrefs
+          path: work/out/
+          retention-days: 7
