@@ -412,6 +412,39 @@ jobs:
           PY
           cat work/out/player-global-literal-refs.txt
           cat work/out/player-update-callers.txt
+
+      - name: Resolve Thumb PC-relative references to player pointer
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_OP_MEM, ARM_REG_PC
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          wanted={0x03001C34:'player',0x03001BB0:'enemies',0x030019BC:'camera'}
+          hits=[]
+          for off in range(0,len(rom)-4,2):
+              addr=0x08000000+off
+              for ins in md.disasm(rom[off:off+4],addr,count=1):
+                  for op in ins.operands:
+                      if op.type==ARM_OP_MEM and op.mem.base==ARM_REG_PC:
+                          lit=((addr+4)&~3)+op.mem.disp
+                          lo=lit-0x08000000
+                          if 0<=lo<=len(rom)-4:
+                              val=struct.unpack_from('<I',rom,lo)[0]
+                              if val in wanted:
+                                  hits.append(f'{addr:08X}: {ins.mnemonic} {ins.op_str}; literal {lit:08X}={val:08X} ({wanted[val]})')
+          Path('work/out/player-pc-relative-xrefs.txt').write_text(chr(10).join(hits)+chr(10))
+          print(chr(10).join(hits))
+          # dump windows around code xrefs, deduplicated by 0x100-byte region
+          starts=sorted({(int(x.split(':')[0],16)-0x40)&~1 for x in hits})
+          for n,a in enumerate(starts[:100]):
+              lo=max(0x08000000,a); hi=min(0x08080000,a+0xC0)
+              import subprocess
+              subprocess.run(['arm-none-eabi-objdump','-D','-b','binary','-m','arm','--adjust-vma=0x08000000','-M','force-thumb',f'--start-address={lo}',f'--stop-address={hi}','work/in/original.gba'],stdout=open(f'work/out/player-xref-{n:03d}.asm','w'),check=True)
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
