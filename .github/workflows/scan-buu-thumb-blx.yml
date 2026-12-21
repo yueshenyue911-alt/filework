@@ -1,0 +1,61 @@
+name: Scan Buu Fury Thumb indirect calls
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/scan-buu-thumb-blx.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+          test "$(stat -c %s work/original.gba)" = 9437184
+      - name: Scan BLX and virtual dispatch patterns
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_OP_REG,ARM_OP_MEM
+          rom=Path('work/original.gba').read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          ins=[]
+          for off in range(0,len(rom)-4,2):
+              a=0x08000000+off
+              x=next(md.disasm(rom[off:off+4],a,count=1),None)
+              if x: ins.append(x)
+          lines=[]
+          for i,x in enumerate(ins):
+              if x.mnemonic.lower()!='blx': continue
+              lo=max(0,i-8); hi=min(len(ins),i+5)
+              lines.append(f'--- BLX at {x.address:08X}: {x.op_str} ---')
+              lines.extend(f'{z.address:08X}: {z.mnemonic} {z.op_str}' for z in ins[lo:hi])
+          Path('work/out/all-blx-contexts.txt').write_text(chr(10).join(lines)+chr(10))
+          # Heuristic: indirect calls preceded by a load from [base] and a vtable slot load at +0x0c.
+          hits=[]
+          for i,x in enumerate(ins):
+              if x.mnemonic.lower()!='blx' or i<3: continue
+              prev=ins[i-1:i+1]
+              window=ins[max(0,i-5):i]
+              text=' | '.join(z.mnemonic+' '+z.op_str for z in window)
+              if any('#12' in z.op_str or '#0xc' in z.op_str.lower() for z in window):
+                  hits.append(f'{x.address:08X}: {text} | blx {x.op_str}')
+          Path('work/out/possible-slot12-dispatch.txt').write_text(chr(10).join(hits)+chr(10))
+          print('BLX instructions:',sum(1 for x in ins if x.mnemonic.lower()=='blx'))
+          print('Possible slot +0x0c dispatch neighborhoods:',len(hits))
+          print(chr(10).join(hits[:120]))
+          PY
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-thumb-blx-scan
+          path: work/out/
+          retention-days: 7
