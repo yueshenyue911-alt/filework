@@ -24,11 +24,10 @@ jobs:
           sha256sum original.apks
           unzip -t original.apks
 
-      - name: Set up Android build tools
-        uses: android-actions/setup-android@v3
-
-      - name: Install build tools
+      - name: Install Android build tools
         run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | sdkmanager --licenses >/dev/null
           sdkmanager "build-tools;35.0.0"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
