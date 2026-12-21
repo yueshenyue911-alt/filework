@@ -484,6 +484,17 @@ jobs:
           disasm player_object_slot3 0x0801003A 0x08010180
           cat work/out/player_state_tick.asm
           cat work/out/skill_wrapper_update.asm
+
+      - name: Disassemble player skill-state virtual callbacks
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          targets=[0x0804FEC4,0x0804FB9C,0x0804ED1C,0x08052BFC,0x080162DA,0x0804FEB0,0x0804FB88,0x0804ED08,0x08052C00,0x0803C1C0,0x0803C240,0x0803C2A6]
+          for a in targets:
+              subprocess.run(['arm-none-eabi-objdump','-D','-b','binary','-m','arm','--adjust-vma=0x08000000','-M','force-thumb',f'--start-address={a}',f'--stop-address={a+0x100}','work/in/original.gba'],stdout=open(f'work/out/skillstate_{a:08X}.asm','w'),check=True)
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
