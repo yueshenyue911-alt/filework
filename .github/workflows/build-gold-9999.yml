@@ -1,0 +1,141 @@
+name: Build Demon Castle 9999 Gold Mod
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download original APKS
+        run: |
+          curl -L --fail --retry 3 \
+            "https://github.com/yueshenyue911-alt/filework/releases/download/1/_1.5.3.apks" \
+            -o original.apks
+          sha256sum original.apks
+          unzip -t original.apks
+
+      - name: Set up Android build tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install build tools
+        run: |
+          sdkmanager "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -v -keystore mod-signing.jks \
+            -storepass android123 -keypass android123 -alias modkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Game Mod,O=Community,C=US"
+
+      - name: Patch both money mutation methods and re-sign every split
+        run: |
+          cat > patch_apks.py <<'PY'
+          import io, zipfile, subprocess, pathlib, hashlib, json, os, re
+          
+          SRC = pathlib.Path("original.apks")
+          OUT = pathlib.Path("demoncastle-1.5.3-gold-9999.apks")
+          WORK = pathlib.Path("work")
+          WORK.mkdir(exist_ok=True)
+          PATCHES = {
+              0x95E78C: (bytes.fromhex("0803148b"), bytes.fromhex("e8e184d2"), "Add_money: store 9999"),
+              0x95E90C: (bytes.fromhex("08c334cb"), bytes.fromhex("e8e184d2"), "Sub_money: store 9999"),
+          }
+          report = []
+          patched_libraries = 0
+          apk_count = 0
+          
+          def rebuild_inner_apk(raw, apk_label):
+              global patched_libraries
+              zin = zipfile.ZipFile(io.BytesIO(raw), "r")
+              entries = []
+              found = False
+              for info in zin.infolist():
+                  name = info.filename
+                  if name.upper().startswith("META-INF/") and name.upper().endswith((".RSA", ".DSA", ".EC", ".SF")):
+                      continue
+                  if name.upper() == "META-INF/MANIFEST.MF":
+                      continue
+                  data = zin.read(name)
+                  if name == "lib/arm64-v8a/libil2cpp.so":
+                      found = True
+                      for off, (old, new, desc) in PATCHES.items():
+                          actual = data[off:off+4]
+                          if actual != old:
+                              raise SystemExit(f"{apk_label}: unexpected bytes at 0x{off:x}: {actual.hex()} (expected {old.hex()})")
+                          data = data[:off] + new + data[off+4:]
+                          report.append(f"{apk_label}: patched 0x{off:x}: {desc}; {old.hex()} -> {new.hex()}")
+                      patched_libraries += 1
+                  entries.append((info, data))
+              zin.close()
+              bio = io.BytesIO()
+              with zipfile.ZipFile(bio, "w") as zout:
+                  for info, data in entries:
+                      zout.writestr(info, data)
+              return bio.getvalue(), found
+          
+          with zipfile.ZipFile(SRC, "r") as src, zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as dst:
+              for info in src.infolist():
+                  data = src.read(info.filename)
+                  if info.filename.lower().endswith(".apk"):
+                      apk_count += 1
+                      rebuilt, has_lib = rebuild_inner_apk(data, info.filename)
+                      raw_path = WORK / f"{apk_count}.unsigned.apk"
+                      aligned_path = WORK / f"{apk_count}.aligned.apk"
+                      signed_path = WORK / f"{apk_count}.signed.apk"
+                      raw_path.write_bytes(rebuilt)
+                      subprocess.run(["zipalign", "-f", "-p", "4", str(raw_path), str(aligned_path)], check=True)
+                      subprocess.run([
+                          "apksigner", "sign", "--ks", "mod-signing.jks",
+                          "--ks-pass", "pass:android123", "--key-pass", "pass:android123",
+                          "--ks-key-alias", "modkey", "--out", str(signed_path), str(aligned_path)
+                      ], check=True)
+                      subprocess.run(["apksigner", "verify", "--verbose", str(signed_path)], check=True)
+                      data = signed_path.read_bytes()
+                      report.append(f"{info.filename}: signed and verified" + (" (contains patched arm64 lib)" if has_lib else ""))
+                      dst.writestr(info, data)
+                  else:
+                      dst.writestr(info, data)
+          
+          if patched_libraries != 1:
+              raise SystemExit(f"Expected exactly one arm64 libil2cpp.so to patch; found {patched_libraries}")
+          if apk_count == 0:
+              raise SystemExit("No APK entries found in APKS archive")
+          with zipfile.ZipFile(OUT, "r") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Output APKS ZIP integrity failure: {bad}")
+          pathlib.Path("patch-report.txt").write_text(
+              "Gold lock patch report\n" +
+              "Patch offsets are ELF file offsets in libil2cpp.so.\n" +
+              "\n".join(report) +
+              f"\nAPK entries signed: {apk_count}\nPatched native libraries: {patched_libraries}\n",
+              encoding="utf-8"
+          )
+          print(pathlib.Path("patch-report.txt").read_text())
+          print("Output SHA256:", hashlib.sha256(OUT.read_bytes()).hexdigest())
+          PY
+          python3 patch_apks.py
+          ls -lh demoncastle-1.5.3-gold-9999.apks patch-report.txt
+
+      - name: Upload modified APKS to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload 1 demoncastle-1.5.3-gold-9999.apks patch-report.txt --repo "${{ github.repository }}" --clobber
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: demoncastle-gold-9999-apks
+          path: |
+            demoncastle-1.5.3-gold-9999.apks
+            patch-report.txt
