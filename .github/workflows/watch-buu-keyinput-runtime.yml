@@ -71,9 +71,12 @@ jobs:
       - name: Upload runtime trace and screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: buu-fury-keyinput-runtime-trace
+          name: buu-fury-gameplay-entry-trace
           path: |
-            work/keyinput-dispatch-runtime.txt
-            work/title-300.png
-            work/after-input.png
+            work/gameplay-entry-trace.txt
+            work/title-screen.png
+            work/confirm_start.png
+            work/confirm_new_game.png
+            work/advance_intro.png
+            work/advance_again.png
           retention-days: 7
