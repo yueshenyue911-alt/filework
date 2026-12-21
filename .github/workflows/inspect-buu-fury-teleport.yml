@@ -65,7 +65,7 @@ jobs:
           md.detail=True
           targets={0x0801B638,0x0801B6B0,0x0801B81A,0x0801B880,0x0801BB1A,0x080097C2,0x08012960}
           out=[]
-          for off in range(0, len(rom)-4, 2):
+          for off in range(0, min(len(rom)-4, 0x80000), 2):
               addr=0x08000000+off
               for ins in md.disasm(rom[off:off+4], addr, count=1):
                   if ins.id in (ARM_INS_BL, ARM_INS_BLX) and ins.operands and ins.operands[0].type == 2:
