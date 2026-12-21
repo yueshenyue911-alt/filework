@@ -321,6 +321,41 @@ jobs:
             start=$((16#$target)); stop=$((start+0x100))
             arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/state-callback.asm
           done < work/out/skill-state-targets.txt
+
+      - name: Resolve player state singleton and skill 14 vtable
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          def u32(a): return struct.unpack_from('<I',rom,a-0x08000000)[0]
+          out=[]; targets=[]
+          table=0x083B5278
+          for i in range(0x34):
+              obj=u32(table+4*i)
+              if not (0x08000000 <= obj < 0x08800000):
+                  out.append(f'[{i:02X}] object pointer {obj:08X} outside ROM')
+                  continue
+              vt=u32(obj)
+              if not (0x08000000 <= vt < 0x08800000):
+                  out.append(f'[{i:02X}] object {obj:08X} vtable {vt:08X} outside ROM')
+                  continue
+              meth=[]
+              for k in range(8):
+                  rel=struct.unpack_from('<i',rom,vt-0x08000000+4*k)[0]
+                  f=(vt+rel)&0xffffffff
+                  meth.append(f'{f:08X}')
+                  if 0x08000000 <= (f&~1) < 0x08800000: targets.append(f&~1)
+              out.append(f'[{i:02X}] obj={obj:08X} vt={vt:08X} callbacks='+' '.join(meth))
+          Path('work/out/player-state-singletons.txt').write_text(chr(10).join(out)+chr(10))
+          Path('work/out/player-state-callback-targets.txt').write_text(chr(10).join(f'{x:08X}' for x in sorted(set(targets)))+chr(10))
+          print(chr(10).join(out))
+          PY
+          for target in 0801BB1A 080162DA 0800E074 0800ED18 0801A23A; do
+            start=$((16#$target)); stop=$((start+0x180))
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > "work/out/playerstate_${target}.asm"
+          done
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
