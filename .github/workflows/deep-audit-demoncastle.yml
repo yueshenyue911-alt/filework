@@ -1,0 +1,93 @@
+name: Deep audit Demon Castle startup and native libraries
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deep-audit-demoncastle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original split package and prior single APK
+        run: |
+          curl -L --fail --retry 3 "https://github.com/yueshenyue911-alt/filework/releases/download/1/_1.5.3.apks" -o original.apks
+          curl -L --fail --retry 3 "https://github.com/yueshenyue911-alt/filework/releases/download/1/demoncastle-1.5.3-gold-9999.apk" -o prior-mod.apk
+          mkdir original-splits
+          python3 - <<'PY'
+          import zipfile,pathlib
+          with zipfile.ZipFile("original.apks") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      p=pathlib.Path("original-splits")/pathlib.Path(n).name
+                      p.write_bytes(z.read(n))
+          PY
+      - name: Install Android inspection tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          curl -L --fail --retry 3 "https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip" -o jadx.zip
+          unzip -q jadx.zip -d jadx
+          echo "$PWD/jadx/bin" >> "$GITHUB_PATH"
+          chmod +x jadx/bin/jadx
+          curl -L --fail --retry 3 "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool" -o apktool
+          curl -L --fail --retry 3 "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.11.1.jar" -o apktool.jar
+          chmod +x apktool
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Merge original for structural comparison
+        run: |
+          curl -L --fail --retry 3 "https://github.com/REAndroid/APKEditor/releases/download/V1.4.9/APKEditor-1.4.9.jar" -o APKEditor.jar
+          java -Xmx4g -jar APKEditor.jar m -f -i original-splits -o original-merged.apk
+      - name: Deep DEX, manifest, and ELF audit
+        run: |
+          mkdir -p audit/original audit/prior
+          apktool d -f original-merged.apk -o audit/original/decoded >/dev/null
+          apktool d -f prior-mod.apk -o audit/prior/decoded >/dev/null
+          aapt dump badging original-merged.apk > audit/original/badging.txt
+          aapt dump badging prior-mod.apk > audit/prior/badging.txt
+          aapt dump xmltree original-merged.apk AndroidManifest.xml > audit/original/manifest-tree.txt
+          aapt dump xmltree prior-mod.apk AndroidManifest.xml > audit/prior/manifest-tree.txt
+          jadx --no-res -d audit/original/jadx original-merged.apk > audit/original/jadx.log 2>&1 || true
+          jadx --no-res -d audit/prior/jadx prior-mod.apk > audit/prior/jadx.log 2>&1 || true
+          python3 - <<'PY'
+          import zipfile,hashlib,os,json,subprocess,pathlib
+          paths={"original":"original-merged.apk","prior":"prior-mod.apk"}
+          report=[]
+          for label,path in paths.items():
+              with zipfile.ZipFile(path) as z:
+                  entries=[]
+                  for n in z.namelist():
+                      if n.endswith(".dex") or n.endswith(".so"):
+                          b=z.read(n)
+                          entries.append({"name":n,"size":len(b),"sha256":hashlib.sha256(b).hexdigest()})
+                          if n.endswith(".so"):
+                              out=pathlib.Path("audit")/label/(pathlib.Path(n).name)
+                              out.write_bytes(b)
+                  report.append({"package":label,"entry_count":len(z.namelist()),"dex_so":entries,"zip_test":z.testzip()})
+          pathlib.Path("audit/inventory.json").write_text(json.dumps(report,indent=2))
+          with open("audit/elf-report.txt","w") as f:
+              for label in paths:
+                  f.write("\n===== "+label+" =====\n")
+                  d=pathlib.Path("audit")/label
+                  for so in sorted(d.glob("*.so")):
+                      f.write("\n--- "+so.name+" ---\n")
+                      for cmd in (["readelf","-h",str(so)],["readelf","-d",str(so)],["readelf","-n",str(so)],["readelf","-Ws",str(so)]):
+                          r=subprocess.run(cmd,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+                          f.write(r.stdout[:200000]+"\n")
+          PY
+          cat audit/original/badging.txt
+          cat audit/prior/badging.txt
+          cat audit/inventory.json
+      - name: Upload audit bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: demoncastle-deep-startup-audit
+          path: audit/
+          if-no-files-found: error
+          compression-level: 9
