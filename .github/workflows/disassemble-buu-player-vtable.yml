@@ -1,0 +1,61 @@
+name: Disassemble Buu Fury player vtable callbacks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/disassemble-buu-player-vtable.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/in/original.gba' | sha256sum -c -
+      - name: Decode self-relative player vtable entries
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          base=0x0804C9F0
+          lines=[]; targets=[]
+          for i in range(24):
+              slot=base+4*i
+              raw=struct.unpack_from('<I',rom,slot-0x08000000)[0]
+              target=(slot+raw)&0xffffffff
+              code=target&~1
+              targets.append(code)
+              lines.append(f'slot {i:02d} slot={slot:08X} raw={raw:08X} target={target:08X} code={code:08X}')
+          Path('work/out/player-vtable-self-relative.txt').write_text(chr(10).join(lines)+chr(10))
+          Path('work/out/player-vtable-targets.txt').write_text(chr(10).join(f'{x:08X}' for x in sorted(set(targets)) if 0x08000000<=x<0x08800000)+chr(10))
+          print(chr(10).join(lines))
+          # Confirm constructor literal and the pointer stored at object offset 0.
+          for a in [0x08010B68,0x08010F28,0x08052B58]:
+              off=a-0x08000000
+              if off+4<=len(rom):
+                  print(f'literal {a:08X} = {struct.unpack_from("<I",rom,off)[0]:08X}')
+          PY
+      - name: Disassemble every vtable code target and nearby dispatchers
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          while read -r target; do
+            [ -n "$target" ] || continue
+            start=$((16#$target)); stop=$((start+0x180))
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > "work/out/vtable_${target}.asm"
+          done < work/out/player-vtable-targets.txt
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x08010980 --stop-address=0x08010C40 work/in/original.gba > work/out/player_constructor_and_vtable_setup.asm
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0800ED00 --stop-address=0x0800F600 work/in/original.gba > work/out/player_update_dispatch_nearby.asm
+      - name: Upload callback disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-player-vtable-callbacks
+          path: work/out/
+          retention-days: 7
