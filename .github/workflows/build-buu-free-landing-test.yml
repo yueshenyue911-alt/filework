@@ -300,6 +300,102 @@ jobs:
           arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x08022280 --stop-address=0x080222C4 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-selector-site.asm
           arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0801BBC0 --stop-address=0x0801BC10 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-it-t0-site.asm
           arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0801BCD0 --stop-address=0x0801BD00 work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba > work/out/patched-it-t24-site.asm
+      - name: Unit-test patched Thumb handlers with Unicorn
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet unicorn
+          cat > work/unit_test.py <<'PY'
+          from pathlib import Path
+          import struct
+          from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_LITTLE_ENDIAN
+          from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,UC_ARM_REG_SP,UC_ARM_REG_LR,UC_ARM_REG_PC
+
+          rom=bytearray(Path('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba').read_bytes())
+          syms={}
+          for line in Path('work/out/free-landing-symbols.txt').read_text().splitlines():
+              p=line.split()
+              if len(p)>=3 and p[2] in ('free_select','free_t0','free_t24'):
+                  syms[p[2]]=int(p[0],16)&~1
+          assert set(syms)=={'free_select','free_t0','free_t24'},syms
+          SENT=0x02004000
+          def new_uc(image):
+              u=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_LITTLE_ENDIAN)
+              u.mem_map(0x08000000,0x900000)
+              u.mem_write(0x08000000,bytes(image))
+              u.mem_map(0x02000000,0x40000)
+              u.mem_map(0x03000000,0x8000)
+              u.mem_write(SENT,struct.pack('<H',0xE7FE))
+              return u
+          def w8(u,a,v): u.mem_write(a,bytes([v&255]))
+          def w32(u,a,v): u.mem_write(a,struct.pack('<I',v&0xffffffff))
+          def r8(u,a): return u.mem_read(a,1)[0]
+          def r32(u,a): return struct.unpack('<I',u.mem_read(a,4))[0]
+          def reg(u,n,v): u.reg_write(n,v&0xffffffff)
+          def run(u,entry,until=SENT):
+              reg(u,UC_ARM_REG_LR,until|1)
+              u.emu_start(entry|1,until,count=1500)
+              assert (u.reg_read(UC_ARM_REG_PC)&~1)==until,hex(u.reg_read(UC_ARM_REG_PC))
+          def selector_test(tag=None):
+              u=new_uc(rom)
+              sel,cursor,order=0x02001000,0x02002000,0x02003000
+              w32(u,sel+4,1); w32(u,sel+8,cursor)
+              w32(u,sel+12,0 if tag is None else 1)
+              w32(u,sel+0x1D0,order); w32(u,sel+0x1D4,0); w32(u,order,0)
+              w32(u,cursor+44,168<<8); w32(u,cursor+48,142<<8)
+              if tag is not None: w32(u,sel+16+20,tag)
+              reg(u,UC_ARM_REG_R4,sel); reg(u,UC_ARM_REG_R5,sel+0x1D4)
+              run(u,syms['free_select'])
+              count=r32(u,order); remaining=r32(u,sel+4)
+              if tag in (None,1):
+                  assert count==1,('free target missing',tag,count)
+                  assert r32(u,order+4)==2
+                  assert r32(u,order+8)==((142<<16)|168),hex(r32(u,order+8))
+                  assert remaining==0
+              else:
+                  assert count==0,('enemy incorrectly got free target',count)
+                  assert remaining==1
+          selector_test(None); selector_test(1); selector_test(0)
+          print('PASS selector: free target is added only when no enemy candidate exists.')
+
+          def landing_test(valid):
+              image=bytearray(rom)
+              image[0x097C2:0x097C6]=bytes.fromhex('01 20 70 47') if valid else bytes.fromhex('00 20 70 47')
+              u=new_uc(image)
+              # Field-context slot used by the original collision call site.
+              w32(u,0x0871DD44,0x030019A4)
+              player,runobj,pick=0x02006000,0x02007000,0x02008000
+              sp=0x03007E80
+              w8(u,player+0x19D,16); w8(u,player+0x19E,8)
+              w32(u,player+0x1A0,160<<8); w32(u,player+0x1A4,150<<8)
+              w32(u,pick,2); w32(u,pick+4,(150<<16)|200)
+              w32(u,sp+108,runobj); w32(u,sp+112,player); w32(u,sp+116,0); w32(u,sp+120,0); w32(u,sp+124,SENT|1)
+              reg(u,UC_ARM_REG_R0,pick); reg(u,UC_ARM_REG_R1,2)
+              reg(u,UC_ARM_REG_R4,runobj); reg(u,UC_ARM_REG_R5,player); reg(u,UC_ARM_REG_SP,sp)
+              run(u,syms['free_t0'])
+              got=(r32(u,player+0x1A0),r32(u,player+0x1A4))
+              expected=(192<<8,154<<8) if valid else (160<<8,150<<8)
+              assert got==expected,(valid,tuple(hex(x) for x in got),tuple(hex(x) for x in expected))
+          landing_test(True); landing_test(False)
+          print('PASS collision gate: valid point moves; blocked point preserves original coordinates.')
+
+          def finish_test():
+              u=new_uc(rom)
+              player,runobj,pick,vtable=0x02006000,0x02007000,0x02008000,0x02005000
+              sp=0x03007E80
+              u.mem_write(0x02004100,bytes.fromhex('70 47'))
+              w32(u,player,vtable)
+              w32(u,vtable+40,(0x02004101-vtable)&0xffffffff)
+              w32(u,runobj+8,1); w8(u,runobj+5,0)
+              w32(u,pick,2); w32(u,pick+4,0)
+              w32(u,sp+108,runobj); w32(u,sp+112,player); w32(u,sp+116,0); w32(u,sp+120,0); w32(u,sp+124,SENT|1)
+              reg(u,UC_ARM_REG_R0,pick); reg(u,UC_ARM_REG_R2,2)
+              reg(u,UC_ARM_REG_R4,runobj); reg(u,UC_ARM_REG_R5,player); reg(u,UC_ARM_REG_SP,sp)
+              run(u,syms['free_t24'])
+              assert r8(u,runobj+5)==1, r8(u,runobj+5)
+          finish_test()
+          print('PASS completion: free landing finishes without enemy attack dispatch.')
+          PY
+          python3 work/unit_test.py
       - name: Build mGBA debugger shim and boot-test patched ROM
         run: |
           set -euo pipefail
@@ -308,11 +404,6 @@ jobs:
           git clone -q --depth 1 https://github.com/mgba-emu/mgba.git work/mgba
           cmake -S work/mgba -B work/mgba/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS='-O1 -fPIC -fno-lto' -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_FFMPEG=OFF -DUSE_LUA=OFF -DUSE_EDITLINE=OFF -DUSE_ELF=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON -DBUILD_SHARED=OFF -DUSE_DEBUGGERS=ON
           ninja -C work/mgba/build
-          cat >> work/emu/shim.c <<'C'
-          void emu_set_cpsr(struct Emu* emu, uint32_t v) {
-              ((struct ARMCore*) emu->core->cpu)->cpsr.packed = v;
-          }
-          C
           DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
           gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
           python3 -m pip install --quiet pillow
@@ -325,79 +416,10 @@ jobs:
           Path('work/out/test-collision-invalid.gba').write_bytes(invalid)
           PY
           cat > work/emu/boot.py <<'PY'
-          import importlib.util, ctypes
-          from pathlib import Path
+          import importlib.util
           spec=importlib.util.spec_from_file_location('emu','work/emu/emu.py')
           mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-          ROM='work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba'
-          def new_emu(path):
-              e=mod.Emu(path)
-              e.run(1)
-              e.L.emu_set_cpsr.argtypes=[ctypes.c_void_p,ctypes.c_uint32]
-              e.L.emu_set_cpsr.restype=None
-              e.L.emu_set_cpsr(e.h,e.reg(16)|0x20)
-              e.w16(0x02004000,0xE7FE)  # Thumb infinite-loop sentinel
-              e.w16(0x02004100,0x4770)  # Thumb bx lr test callback
-              return e
-          def enter(e,pc,regs,sp=0x03007F00):
-              e.set_reg(13,sp)
-              e.set_reg(14,0x02004001)
-              for n,v in regs.items(): e.set_reg(n,v)
-              e.set_reg(15,pc)
-              e.step(300)
-          def selector_test(candidate_tag=None):
-              e=new_emu(ROM)
-              sel,cursor,order=0x02001000,0x02002000,0x02003000
-              e.w32(sel+4,1); e.w32(sel+8,cursor); e.w32(sel+12,0 if candidate_tag is None else 1)
-              e.w32(sel+0x1D0,order); e.w32(sel+0x1D4,0); e.w32(order,0)
-              e.w32(cursor+44,168<<8); e.w32(cursor+48,142<<8)
-              if candidate_tag is not None: e.w32(sel+16+20,candidate_tag)
-              enter(e,0x0836BC04,{4:sel,5:sel+0x1D4})
-              count=e.r32(order); remaining=e.r32(sel+4)
-              if candidate_tag in (None,1):
-                  assert count==1,('free point not appended',candidate_tag,count)
-                  assert e.r32(order+4)==2
-                  assert e.r32(order+8)==((142<<16)|168),hex(e.r32(order+8))
-                  assert remaining==0
-              else:
-                  assert count==0,('enemy case incorrectly got free point',count)
-                  assert remaining==1
-              e.close()
-          selector_test(None)
-          selector_test(1)
-          selector_test(0)
-          print('PASS: selector appends free target only when there are no enemy candidates.')
-          def landing_test(path,valid):
-              e=new_emu(path)
-              player,run,pick=0x02006000,0x02007000,0x02008000
-              sp=0x03007E80
-              e.w8(player+0x19D,16); e.w8(player+0x19E,8)
-              e.w32(player+0x1A0,160<<8); e.w32(player+0x1A4,150<<8)
-              e.w32(pick,2); e.w32(pick+4,(150<<16)|200)
-              e.w32(sp+108,run); e.w32(sp+112,player); e.w32(sp+116,0); e.w32(sp+120,0); e.w32(sp+124,0x02004001)
-              enter(e,0x0836BC66,{0:pick,1:2,4:run,5:player},sp)
-              x,y=e.r32(player+0x1A0),e.r32(player+0x1A4)
-              expected=(192<<8,154<<8) if valid else (160<<8,150<<8)
-              assert (x,y)==expected,(valid,hex(x),hex(y),tuple(hex(v) for v in expected))
-              e.close()
-          landing_test('work/out/test-collision-valid.gba',True)
-          landing_test('work/out/test-collision-invalid.gba',False)
-          print('PASS: legal landing moves; blocked landing leaves original coordinates unchanged.')
-          def finish_test():
-              e=new_emu(ROM)
-              player,run,pick,vtable=0x02006000,0x02007000,0x02008000,0x02005000
-              sp=0x03007E80
-              e.w32(player,vtable)
-              e.w32(vtable+40,(0x02004101-vtable)&0xffffffff)
-              e.w32(run+8,1); e.w8(run+5,0); e.w32(pick,2); e.w32(pick+4,0)
-              e.w32(sp+108,run); e.w32(sp+112,player); e.w32(sp+116,0); e.w32(sp+120,0); e.w32(sp+124,0x02004001)
-              enter(e,0x0836BCDC,{0:pick,2:2,4:run,5:player},sp)
-              assert e.r8(run+5)==1,('free target did not complete run',e.r8(run+5))
-              e.close()
-          finish_test()
-          print('PASS: free landing completes without entering enemy attack branch.')
-          # Separate clean boot screenshot of the delivered ROM.
-          e=mod.Emu(ROM)
+          e=mod.Emu('work/out/Dragon.Ball.Z.Buu.Fury.CHS.V1.3.FreeLandingTest.gba')
           e.run(1200)
           e.screenshot('work/out/patched-title-boot.png',scale=2)
           e.close()
