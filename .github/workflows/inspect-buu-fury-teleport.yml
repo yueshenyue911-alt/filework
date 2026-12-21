@@ -75,6 +75,10 @@ jobs:
           Path("work/out/thumb-callers.txt").write_text("\\n".join(out)+"\\n")
           print("\\n".join(out))
           PY
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
           disasm it_selector_state 0x0801B400 0x0801B900
           disasm it_field_controller 0x0801BA00 0x0801BC80
           disasm skill14_activation 0x08022580 0x08022780
