@@ -1,0 +1,62 @@
+name: Find Buu Fury selector vtable slot 18 dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/find-buu-slot18-dispatch.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Locate virtual slot 18 callsites
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_OP_IMM,ARM_OP_MEM
+          rom=Path('work/original.gba').read_bytes(); md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          ins=[]
+          for off in range(0,0x54000,2):
+              x=next(md.disasm(rom[off:off+4],0x08000000+off,count=1),None)
+              if x: ins.append(x)
+          hits=[]
+          for i,x in enumerate(ins):
+              if x.mnemonic.lower()!='bl': continue
+              if not any(op.type==ARM_OP_IMM and (op.imm&~1)==0x08046AA2 for op in x.operands): continue
+              win=ins[max(0,i-5):i]
+              slot=False
+              for z in win:
+                  if z.mnemonic.lower().startswith('ldr') and any(op.type==ARM_OP_MEM and op.mem.disp==72 for op in z.operands):
+                      slot=True
+              if slot:
+                  hits.append((x.address,win))
+          out=[]
+          for a,win in hits:
+              out.append(f'--- slot18 virtual dispatch callsite {a:08X} ---')
+              out.extend(f'{z.address:08X}: {z.mnemonic} {z.op_str}' for z in win)
+              out.append(f'{a:08X}: bl 08046AA2')
+              st=max(0x08000000,a-0x100); en=min(0x08054000,a+0x80)
+              import subprocess
+              subprocess.run(['arm-none-eabi-objdump','-D','-b','binary','-m','arm','--adjust-vma=0x08000000','-M','force-thumb',f'--start-address={st}',f'--stop-address={en}','work/original.gba'],stdout=open(f'work/out/slot18_{a:08X}.asm','w'),check=True)
+          Path('work/out/slot18-dispatch-sites.txt').write_text('\n'.join(out)+'\n')
+          print('slot18 dispatch sites:',len(hits))
+          print('\n'.join(out))
+          PY
+      - name: Upload slot 18 callsites
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-slot18-dispatch
+          path: work/out/
+          retention-days: 7
