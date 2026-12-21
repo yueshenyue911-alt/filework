@@ -42,7 +42,7 @@ jobs:
               cmp r0, #0
               bne .Lsel_done
 
-              mov r0, r4
+              adds r0, r4, #0
               adds r0, #255
               adds r0, #209
               ldr r0, [r0]
@@ -51,7 +51,7 @@ jobs:
               bne .Lsel_done
 
               ldr r7, [r4, #12]
-              mov r6, r4
+              adds r6, r4, #0
               adds r6, #16
           .Lscan_candidates:
               cmp r7, #0
@@ -70,12 +70,12 @@ jobs:
               ldr r2, [r0, #48]
 
               @ ItSel.order vector pointer is stored at selector +0x1d0.
-              mov r0, r4
+              adds r0, r4, #0
               adds r0, #255
               adds r0, #209
               ldr r0, [r0]
               ldr r3, [r0, #0]
-              mov r6, r3
+              adds r6, r3, #0
               adds r3, #1
               str r3, [r0, #0]
               lsls r6, r6, #3
@@ -149,7 +149,7 @@ jobs:
               ldr r0, =0x0804DD38
               ldr r0, [r0, #12]
               mov r1, sp
-              mov r2, r5
+              adds r2, r5, #0
               adds r2, #255
               adds r2, #158
               bl 0x080097C2
@@ -159,7 +159,7 @@ jobs:
               @ Legal destination: write 8.8 fixed-point player coordinates.
               ldr r0, [sp, #0]
               lsls r0, r0, #8
-              mov r1, r5
+              adds r1, r5, #0
               adds r1, #255
               adds r1, #161
               str r0, [r1, #0]
