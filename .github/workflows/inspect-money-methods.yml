@@ -1,0 +1,37 @@
+name: Inspect Demon Castle money methods
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-money-methods.yml"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and extract original IL2CPP library
+        run: |
+          set -e
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1/_1.5.3.apks' -o work/in/original.apks
+          unzip -p work/in/original.apks split_config.arm64_v8a.apk > work/in/arm64.apk
+          unzip -p work/in/arm64.apk lib/arm64-v8a/libil2cpp.so > work/in/libil2cpp.so
+          sha256sum work/in/libil2cpp.so
+          file work/in/libil2cpp.so
+      - name: Disassemble money methods
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu
+          aarch64-linux-gnu-readelf -l work/in/libil2cpp.so > work/out/elf-program-headers.txt
+          aarch64-linux-gnu-objdump -d -M no-aliases --start-address=0x962680 --stop-address=0x962A20 work/in/libil2cpp.so > work/out/money-methods.asm
+          cat work/out/money-methods.asm
+          test -s work/out/money-methods.asm
+      - name: Upload disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: demoncastle-money-method-disassembly
+          path: work/out/
+          retention-days: 7
