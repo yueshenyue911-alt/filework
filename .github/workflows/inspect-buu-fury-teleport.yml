@@ -241,6 +241,31 @@ jobs:
           PY
           cat work/out/it-selector-vtable.txt
           cat work/out/it_selector_dispatch_tail.asm
+
+      - name: Resolve correct selector vtable at 0x0804D260
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          base=0x0804D260
+          out=[]; targets=[]
+          for i in range(12):
+              slot=base+4*i
+              rel=struct.unpack_from('<i',rom,slot-0x08000000)[0]
+              target=(base+rel)&0xffffffff
+              targets.append(target&~1)
+              out.append(f'slot {i:02d} @ {slot:08X}: rel {rel:+#x} -> {target:08X} (code {target&~1:08X})')
+          Path('work/out/it-selector-vtable-correct.txt').write_text('\\n'.join(out)+'\\n')
+          print('\\n'.join(out))
+          Path('work/out/it-selector-vtable-targets.txt').write_text('\\n'.join(f'{x:08X}' for x in targets)+'\\n')
+          PY
+          while read -r target; do
+            [ -n "$target" ] || continue
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$((0x$target)) --stop-address=$((0x$target+0x100)) work/in/original.gba > "work/out/vtable_${target}.asm"
+          done < work/out/it-selector-vtable-targets.txt
+          cat work/out/it-selector-vtable-correct.txt
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
