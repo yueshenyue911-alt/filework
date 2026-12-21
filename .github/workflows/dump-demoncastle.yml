@@ -38,7 +38,9 @@ jobs:
           unzip -q work/il2cppdumper.zip -d work/tool
           find work/tool -maxdepth 2 -type f | head -40
           cd work/tool
-          dotnet Il2CppDumper.dll ../../in/libil2cpp.so ../../in/global-metadata.dat ../../out
+          dotnet Il2CppDumper.dll ../in/libil2cpp.so ../in/global-metadata.dat ../out
+          test -s ../out/dump.cs
+          test -s ../out/script.json
           cd ../..
       - name: Search dumped methods and fields
         run: |
