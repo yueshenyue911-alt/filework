@@ -158,6 +158,22 @@ jobs:
               if 0<=off<len(rom)-24:
                   print(f"vtable candidate {a:08X}: {hx(a,24)}")
           PY
+
+      - name: Disassemble verified skill 14 activation callback
+        run: |
+          set -euo pipefail
+          arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x0801A100 --stop-address=0x0801A800 work/in/original.gba > work/out/skill14_activate_verified.asm
+          sed -n '1,260p' work/out/skill14_activate_verified.asm
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path("work/in/original.gba").read_bytes()
+          entry=0x0871DAF8+14*24
+          b=rom[entry-0x08000000:entry-0x08000000+24]
+          for off,name in [(16,"canUse"),(20,"activate")]:
+              ptr=struct.unpack_from("<I",b,off)[0]
+              print(f"skill14 {name} pointer: {ptr:08X}; code address: {ptr&~1:08X}")
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
