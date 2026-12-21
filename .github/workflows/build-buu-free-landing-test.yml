@@ -68,6 +68,9 @@ jobs:
               ldr r0, [r4, #8]
               ldr r1, [r0, #44]
               ldr r2, [r0, #48]
+              @ Cursor object stores 8.8 fixed-point coordinates; pack integer pixels.
+              lsrs r1, r1, #8
+              lsrs r2, r2, #8
 
               @ ItSel.order vector pointer is stored at selector +0x1d0.
               adds r0, r4, #0
@@ -279,7 +282,7 @@ jobs:
               'Behavior:',
               '- Add ItPick tag 2 only when no enemy candidates exist and no target was already selected.',
               '- Preserve normal tag 0 enemy and tag 1 trigger paths.',
-              '- For tag 2, decode cursor coordinates, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.',
+              '- For tag 2, convert the cursor's 8.8 coordinates to pixels, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.',
               '- Invalid destination leaves the player at the original position.',
               '- At the end of the free landing, skip enemy attack and trigger activation.',
               '',
