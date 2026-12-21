@@ -1,0 +1,33 @@
+name: Disassemble Buu Fury input dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/disassemble-buu-input-dispatch.yml"
+permissions:
+  contents: read
+jobs:
+  disassemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Disassemble input dispatcher and all direct callers
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          for spec in '080401E0 08040480 key-dispatch' '0803D4A0 0803D4D0 key-sampler' '0803D7A0 0803D850 key-sampler-callers' '0803F200 0803F2B0 input-hardware-setup'; do
+            set -- $spec
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x$1 --stop-address=0x$2 work/original.gba > work/out/$3.asm
+          done
+      - name: Upload disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-input-dispatch-disassembly
+          path: work/out/
+          retention-days: 7
