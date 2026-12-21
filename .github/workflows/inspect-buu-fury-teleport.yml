@@ -1,0 +1,47 @@
+name: Inspect Buu Fury instant transmission
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-buu-fury-teleport.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          sha256sum work/in/original.gba | tee work/out/sha256.txt
+          stat -c 'ROM size: %s bytes' work/in/original.gba | tee work/out/rom-info.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("work/in/original.gba").read_bytes()
+          Path("work/out/header.bin").write_bytes(p[:0xC0])
+          print("Nintendo logo/header bytes:", len(p[:0xC0]))
+          print("Title:", p[0xA0:0xAC].decode("ascii","replace"))
+          print("Game code:", p[0xAC:0xB0].decode("ascii","replace"))
+          print("Header complement:", hex(p[0xBD]))
+          PY
+      - name: Extract readable strings and likely teleport references
+        run: |
+          set -euo pipefail
+          strings -a -n 4 -t x work/in/original.gba > work/out/strings-ascii.txt
+          strings -a -e l -n 3 -t x work/in/original.gba > work/out/strings-utf16le.txt || true
+          grep -Ein 'instant|transmi|teleport|enemy|target|warp|goku|空間|瞬間|移動|敵|悟空' work/out/strings-ascii.txt work/out/strings-utf16le.txt > work/out/teleport-string-hits.txt || true
+          cat work/out/teleport-string-hits.txt
+      - name: Install ARM disassembly tools and record ROM header
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          arm-none-eabi-objdump --version | head -n 1 > work/out/tool-versions.txt
+          xxd -g 4 -l 256 work/in/original.gba > work/out/header-hexdump.txt
+      - name: Upload inspection results
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-v13-teleport-inspection
+          path: work/out/
+          retention-days: 7
