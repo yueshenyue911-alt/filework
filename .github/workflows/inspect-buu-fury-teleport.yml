@@ -445,6 +445,31 @@ jobs:
               import subprocess
               subprocess.run(['arm-none-eabi-objdump','-D','-b','binary','-m','arm','--adjust-vma=0x08000000','-M','force-thumb',f'--start-address={lo}',f'--stop-address={hi}','work/in/original.gba'],stdout=open(f'work/out/player-xref-{n:03d}.asm','w'),check=True)
           PY
+
+      - name: Decode player object vtable and update callback
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path('work/in/original.gba').read_bytes()
+          base=0x0804C9F0
+          out=[]; targets=[]
+          for i in range(16):
+              rel=struct.unpack_from('<i',rom,base-0x08000000+4*i)[0]
+              f=(base+rel)&0xffffffff
+              code=f&~1
+              targets.append(code)
+              out.append(f'player slot {i:02d}: {f:08X} code {code:08X}')
+          Path('work/out/player-object-vtable.txt').write_text(chr(10).join(out)+chr(10))
+          Path('work/out/player-object-vtable-targets.txt').write_text(chr(10).join(f'{x:08X}' for x in targets)+chr(10))
+          print(chr(10).join(out))
+          PY
+          while read -r target; do
+            [ -n "$target" ] || continue
+            start=$((16#$target)); stop=$((start+0x140))
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=$start --stop-address=$stop work/in/original.gba > work/out/player-vtable-callback.asm
+          done < work/out/player-object-vtable-targets.txt
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
