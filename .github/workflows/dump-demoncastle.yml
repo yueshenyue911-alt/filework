@@ -1,0 +1,60 @@
+name: Dump Demon Castle IL2CPP metadata
+on:
+  push:
+    paths:
+      - '.github/workflows/dump-demoncastle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original APKS and extract IL2CPP files
+        run: |
+          set -e
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1/_1.5.3.apks' -o work/in/original.apks
+          unzip -p work/in/original.apks base.apk > work/in/base.apk
+          unzip -p work/in/original.apks split_config.arm64_v8a.apk > work/in/arm64.apk
+          unzip -p work/in/base.apk assets/bin/Data/Managed/Metadata/global-metadata.dat > work/in/global-metadata.dat
+          unzip -p work/in/arm64.apk lib/arm64-v8a/libil2cpp.so > work/in/libil2cpp.so
+          sha256sum work/in/*
+          python3 - <<'PY'
+          import struct
+          b=open('work/in/global-metadata.dat','rb').read(8)
+          print('metadata magic:',b[:4].hex(),'version:',struct.unpack('<I',b[4:])[0])
+          PY
+      - name: Install .NET 6
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+      - name: Run Il2CppDumper
+        run: |
+          set -e
+          curl -fL 'https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip' -o work/il2cppdumper.zip
+          mkdir -p work/tool
+          unzip -q work/il2cppdumper.zip -d work/tool
+          find work/tool -maxdepth 2 -type f | head -40
+          cd work/tool
+          dotnet Il2CppDumper.dll ../../in/libil2cpp.so ../../in/global-metadata.dat ../../out
+          cd ../..
+      - name: Search dumped methods and fields
+        run: |
+          {
+            echo '=== Currency and economy terms ==='
+            grep -RniE 'gold|coin|money|currency|wallet|cash|price|cost|fund|treasure|所持金|金币|金钱|资金|金庫|お金|ゴールド|コイン' work/out 2>/dev/null | head -n 4000 || true
+            echo '=== Output files ==='
+            find work/out -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
+          } > work/dump-analysis.txt
+          cat work/dump-analysis.txt
+      - name: Upload IL2CPP dump
+        uses: actions/upload-artifact@v4
+        with:
+          name: demoncastle-il2cpp-dump
+          path: |
+            work/out/
+            work/dump-analysis.txt
+            work/in/global-metadata.dat
+          retention-days: 7
