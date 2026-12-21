@@ -1,0 +1,33 @@
+name: Disassemble Buu Fury input-related vtable constructors
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/disassemble-buu-vtable-ctors.yml"
+permissions:
+  contents: read
+jobs:
+  disassemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Disassemble constructor reference sites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          for spec in '08048560 08048640 ctor-vtable-4931c' '08004DE0 08004F40 ctor-vtable-49354' '08018F70 08019030 ctor-vtable-4930c' '08021BE0 08021C50 vtable-4931c-use'; do
+            set -- $spec
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address=0x$1 --stop-address=0x$2 work/original.gba > work/out/$3.asm
+          done
+      - name: Upload disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-input-vtable-constructors
+          path: work/out/
+          retention-days: 7
