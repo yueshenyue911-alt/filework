@@ -72,8 +72,17 @@ jobs:
                       dst=ins.operands[0].imm & ~1
                       if dst in targets:
                           out.append(f"{addr:08X}: {ins.mnemonic} {ins.op_str} -> {dst:08X}")
-          Path("work/out/thumb-callers.txt").write_text("\\n".join(out)+"\\n")
-          print("\\n".join(out))
+          Path("work/out/thumb-callers.txt").write_text("\n".join(out)+"\n")
+          # Also locate aligned ROM pointers to selector routines; dispatch may be virtual.
+          ptrs={0x0801B638,0x0801B6B0,0x0801B81A,0x0801B880,0x0801BB1A}
+          refs=[]
+          for off in range(0, len(rom)-3, 4):
+              value=int.from_bytes(rom[off:off+4], "little") & ~1
+              if value in ptrs:
+                  refs.append(f"{0x08000000+off:08X}: .word {value:08X}")
+          Path("work/out/selector-pointer-refs.txt").write_text("\n".join(refs)+"\n")
+          print("\n".join(out))
+          print("Selector pointer references:", len(refs))
           PY
           disasm() {
             name="$1"; start="$2"; stop="$3"
