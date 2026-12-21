@@ -282,7 +282,7 @@ jobs:
               'Behavior:',
               '- Add ItPick tag 2 only when no enemy candidates exist and no target was already selected.',
               '- Preserve normal tag 0 enemy and tag 1 trigger paths.',
-              '- For tag 2, convert the cursor's 8.8 coordinates to pixels, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.',
+              "- For tag 2, convert the cursor 8.8 coordinates to pixels, validate the player footprint with the original map collision helper 0x080097C2, and move only when valid.",
               '- Invalid destination leaves the player at the original position.',
               '- At the end of the free landing, skip enemy attack and trigger activation.',
               '',
