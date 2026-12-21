@@ -21,27 +21,39 @@ jobs:
           from pathlib import Path
           p=Path("work/in/original.gba").read_bytes()
           Path("work/out/header.bin").write_bytes(p[:0xC0])
-          print("Nintendo logo/header bytes:", len(p[:0xC0]))
           print("Title:", p[0xA0:0xAC].decode("ascii","replace"))
           print("Game code:", p[0xAC:0xB0].decode("ascii","replace"))
           print("Header complement:", hex(p[0xBD]))
           PY
-      - name: Extract readable strings and likely teleport references
+      - name: Extract strings
         run: |
           set -euo pipefail
           strings -a -n 4 -t x work/in/original.gba > work/out/strings-ascii.txt
           strings -a -e l -n 3 -t x work/in/original.gba > work/out/strings-utf16le.txt || true
           grep -Ein 'instant|transmi|teleport|enemy|target|warp|goku|空間|瞬間|移動|敵|悟空' work/out/strings-ascii.txt work/out/strings-utf16le.txt > work/out/teleport-string-hits.txt || true
-          cat work/out/teleport-string-hits.txt
-      - name: Install ARM disassembly tools and record ROM header
+      - name: Disassemble Instant Transmission and collision routines
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y binutils-arm-none-eabi
           arm-none-eabi-objdump --version | head -n 1 > work/out/tool-versions.txt
           xxd -g 4 -l 256 work/in/original.gba > work/out/header-hexdump.txt
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
+          # Skill activation / selector neighbourhood, Instant Transmission execution,
+          # player footprint collision and walk-grid movement routines.
+          disasm it_selector_nearby 0x0801B500 0x0801BD00
+          disasm it_activation_nearby 0x08022300 0x08022800
+          disasm player_try_move 0x080128C0 0x08012A20
+          disasm player_footprint_collision 0x08009740 0x080098C0
+          disasm trigger_selection 0x08012580 0x080127A0
+          cat work/out/it_selector_nearby.asm
+          cat work/out/player_try_move.asm
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
-          name: buu-fury-v13-teleport-inspection
+          name: buu-fury-v13-teleport-disassembly
           path: work/out/
           retention-days: 7
