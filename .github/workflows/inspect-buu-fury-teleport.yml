@@ -126,6 +126,38 @@ jobs:
           Path("work/out/expanded-thumb-callers.txt").write_text("\\n".join(out)+"\\n")
           print("\\n".join(out))
           PY
+
+      - name: Resolve Instant Transmission skill callback table
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          rom=Path("work/in/original.gba").read_bytes()
+          def u32(a): return struct.unpack_from("<I",rom,a-0x08000000)[0]
+          def hx(a,n): return rom[a-0x08000000:a-0x08000000+n].hex(" ")
+          # Skill table from the public reverse-engineering notes; skill 14 is Instant Transmission.
+          table=0x0871DAF8; entry=table+14*24
+          b=rom[entry-0x08000000:entry-0x08000000+24]
+          print(f"skill14 entry {entry:08X}: {b.hex(' ')}")
+          for off,name in [(0,"max level"),(4,"icon A"),(8,"icon B"),(12,"name id"),(14,"description id"),(16,"canUse rel"),(20,"activate rel")]:
+              if off in (4,8):
+                  v=struct.unpack_from("<I",b,off)[0]
+                  print(f"  {name}: {v:08X}")
+              elif off in (16,20):
+                  rel=struct.unpack_from("<i",b,off)[0]
+                  print(f"  {name}: rel={rel:+#x} target={(entry+off+rel)&0xffffffff:08X}")
+              elif off in (0,): print(f"  {name}: {struct.unpack_from('<I',b,off)[0]}")
+              elif off in (12,14): print(f"  {name}: {struct.unpack_from('<H',b,off)[0]}")
+          # Dump surrounding skill records so a translated table/layout discrepancy is visible.
+          Path("work/out/skill14-table.bin").write_bytes(b)
+          Path("work/out/skill-table-nearby.bin").write_bytes(rom[entry-5*24-0x08000000:entry+6*24-0x08000000])
+          # Dump player vtable candidates and the global player pointer references for runtime mapping.
+          for a in [0x0804E334,0x0804E120,0x0804E0F0,0x0804E100]:
+              off=a-0x08000000
+              if 0<=off<len(rom)-24:
+                  print(f"vtable candidate {a:08X}: {hx(a,24)}")
+          PY
       - name: Upload inspection results
         uses: actions/upload-artifact@v4
         with:
