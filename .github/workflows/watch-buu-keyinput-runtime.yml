@@ -31,7 +31,7 @@ jobs:
           ninja -C work/mgba/build
           DEFS=$(grep -m1 "DEFINES = " work/mgba/build/build.ninja | sed 's/.*DEFINES = //')
           gcc -O2 -shared -fPIC -o work/emu/libemu.dylib work/emu/shim.c -Iwork/mgba/include -Iwork/mgba/src -Iwork/mgba/build/include $DEFS work/mgba/build/libmgba.a -lz -lpng -lfreetype -llzma -lm -pthread
-      - name: Trace input dispatcher and capture title screen
+      - name: Enter new game and capture menu transitions
         run: |
           set -euo pipefail
           python3 -m pip install --quiet pillow
@@ -42,22 +42,28 @@ jobs:
           mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
           e=mod.Emu('work/original.gba')
           e.run(1200)
-          e.screenshot('work/title-1200.png',scale=2)
+          e.screenshot('work/title-screen.png',scale=2)
           out=[]
-          for keys,label in [(mod.KEY.A,'A'),(mod.KEY.START,'START'),(mod.KEY.B,'B'),(mod.KEY.UP|mod.KEY.RIGHT,'DPAD')]:
-              e.breakpoint(0x0804023C)
-              e.set_keys(keys); e.run(2)
+          for label,keys,frames,wait in [
+              ('confirm_start',mod.KEY.A,3,180),
+              ('confirm_new_game',mod.KEY.A,3,180),
+              ('advance_intro',mod.KEY.A,3,900),
+              ('advance_again',mod.KEY.A,3,900),
+          ]:
+              e.set_keys(keys); e.run(frames)
+              e.set_keys(0); e.run(wait)
+              e.screenshot(f'work/{label}.png',scale=2)
+              # Capture selector/input handlers if this boot sequence reaches them.
+              for addr in (0x08021FDE,0x08022186,0x080220BC):
+                  e.breakpoint(addr)
+              e.set_keys(mod.KEY.B|mod.KEY.UP); e.run(2)
               hits=e.hits()
-              out.append(f'[{label}] input-dispatch hits={len(hits)}')
-              for h in hits[:12]:
-                  r=h['regs']; ptr=r[0]
-                  data=e.read(ptr,32) if 0x02000000<=ptr<0x04000000 else b''
-                  words=' '.join(f'{int.from_bytes(data[j:j+4],"little"):08X}' for j in range(0,len(data),4))
-                  out.append(f"frame={h['frame']} pc={h['pc']:08X} lr={h['lr']:08X} r0={ptr:08X} r1={r[1]:08X} r2={r[2]:08X} mem={words}")
-              e.clear(0)
-              e.set_keys(0); e.run(2)
-          Path('work/keyinput-dispatch-runtime.txt').write_text('\n'.join(out)+'\n')
-          e.screenshot('work/after-input.png',scale=2)
+              out.append(f'[{label}] frames={e.frame} hits={len(hits)}')
+              for h in hits[:20]:
+                  r=h['regs']
+                  out.append(f"pc={h['pc']:08X} lr={h['lr']:08X} r0={r[0]:08X} r1={r[1]:08X} r2={r[2]:08X} r3={r[3]:08X}")
+              e.clear(0); e.set_keys(0); e.run(2)
+          Path('work/gameplay-entry-trace.txt').write_text('\n'.join(out)+'\n')
           print('\n'.join(out))
           e.close()
           PY
