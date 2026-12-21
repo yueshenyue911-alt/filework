@@ -1,0 +1,55 @@
+name: Xref Buu Fury selector callbacks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/xref-buu-selector-callbacks.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/original.gba' | sha256sum -c -
+      - name: Find direct and self-relative references
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_OP_IMM
+          rom=Path('work/original.gba').read_bytes()
+          targets=[0x08021EF2,0x08021F0A,0x08021FDE,0x0802214E,0x08022186,0x080222D6]
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          direct={t:[] for t in targets}
+          for off in range(0,0x54000,2):
+              a=0x08000000+off
+              ins=next(md.disasm(rom[off:off+4],a,count=1),None)
+              if ins and ins.mnemonic.lower()=='bl':
+                  for op in ins.operands:
+                      if op.type==ARM_OP_IMM and (op.imm&~1) in direct: direct[op.imm&~1].append(a)
+          lines=[]
+          for t in targets:
+              lines.append(f'DIRECT {t:08X}: '+', '.join(f'{a:08X}' for a in direct[t]))
+          lines.append('SELF-RELATIVE WORD REFERENCES:')
+          for off in range(0,0x54000-4,4):
+              slot=0x08000000+off
+              raw=int.from_bytes(rom[off:off+4],'little')
+              dest=(slot+raw)&0xffffffff
+              if dest in targets:
+                  lines.append(f'{slot:08X} raw={raw:08X} -> {dest:08X}')
+          Path('work/out/selector-callback-xrefs.txt').write_text('\n'.join(lines)+'\n')
+          print('\n'.join(lines))
+          PY
+      - name: Upload xrefs
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-selector-callback-xrefs
+          path: work/out/
+          retention-days: 7
