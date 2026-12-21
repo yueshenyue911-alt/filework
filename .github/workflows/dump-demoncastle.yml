@@ -38,7 +38,12 @@ jobs:
           unzip -q work/il2cppdumper.zip -d work/tool
           find work/tool -maxdepth 2 -type f | head -40
           cd work/tool
+          set +e
           dotnet Il2CppDumper.dll ../in/libil2cpp.so ../in/global-metadata.dat ../out
+          dumper_rc=$?
+          set -e
+          echo "Il2CppDumper exit code: $dumper_rc (it may exit after generating files because it requests a console key)"
+          find ../out -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
           test -s ../out/dump.cs
           test -s ../out/script.json
           cd ../..
