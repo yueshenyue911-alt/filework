@@ -41,8 +41,8 @@ jobs:
           spec=importlib.util.spec_from_file_location('emu', 'work/emu/emu.py')
           mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
           e=mod.Emu('work/original.gba')
-          e.run(300)
-          e.screenshot('work/title-300.png',scale=2)
+          e.run(1200)
+          e.screenshot('work/title-1200.png',scale=2)
           out=[]
           for keys,label in [(mod.KEY.A,'A'),(mod.KEY.START,'START'),(mod.KEY.B,'B'),(mod.KEY.UP|mod.KEY.RIGHT,'DPAD')]:
               e.breakpoint(0x0804023C)
