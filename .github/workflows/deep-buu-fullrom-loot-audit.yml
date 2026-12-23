@@ -27,12 +27,12 @@ jobs:
           import hashlib, struct
           src = Path("original.gba").read_bytes()
           assert hashlib.sha256(src).hexdigest() == "f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7"
-          assert len(src) == 9437184 and src[0xA0:0xAC] == b"DBZBUUSFURY\\x00" and src[0xAC:0xB0] == b"BG3E"
+          assert len(src) == 9437184 and src[0xA0:0xAC] == b"DBZBUUSFURY\x00" and src[0xAC:0xB0] == b"BG3E"
           rom = bytearray(src)
           trampoline = bytes.fromhex("38b5164c6068164b0322fe4696441847206840888007c017013000281bd0114c2568002d15d028680f49884211d1ff24d1342c59002c0cd02068002809d1a868002806d0c16a026b0020c04320606160a260012038bd002038bd0000f8a672087f150108900f000360d2040838b5051c0c1ca8680021c943884206d1e868e863286928640020a86007e0281c3c30211c094b0322fe4696441847207cff21cd312871002008511321201c044b0322fe469644184738bd000045f90408dbec0008")
           assert len(trampoline) == 192
           cave = 0x7BCF30
-          assert rom[cave:cave+len(trampoline)] == b"\\xff" * len(trampoline)
+          assert rom[cave:cave+len(trampoline)] == b"\xff" * len(trampoline)
           def lj(target):
               return struct.pack("<HHHI", 0x4B01, 0x4718, 0x46C0, target | 1)
           rom[0x222C2:0x222CC] = lj(0x087BCF30)
