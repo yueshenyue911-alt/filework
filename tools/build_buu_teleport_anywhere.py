@@ -39,10 +39,9 @@ def main():
     # All other checks in canUse, including the 0x03002C04 lock and 40 EP,
     # remain unchanged.
     out[PATCH_OFFSET:PATCH_OFFSET + 2] = PATCHED_BRANCH
-    out[0xBD] = (-sum(out[0xA0:0xBD]) - 0x19) & 0xFF
 
     changed = {i for i, (a, b) in enumerate(zip(src, out)) if a != b}
-    assert changed == {PATCH_OFFSET + 1, 0xBD}, [hex(x) for x in sorted(changed)]
+    assert changed == {PATCH_OFFSET + 1}, [hex(x) for x in sorted(changed)]
     assert out[CHECK_OFFSET:CHECK_OFFSET + len(EXPECTED_FUNCTION)] == (
         EXPECTED_FUNCTION[:PATCH_OFFSET - CHECK_OFFSET] + PATCHED_BRANCH +
         EXPECTED_FUNCTION[PATCH_OFFSET - CHECK_OFFSET + 2:]
