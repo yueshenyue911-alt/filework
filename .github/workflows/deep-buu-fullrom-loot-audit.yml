@@ -76,7 +76,7 @@ jobs:
                   for entry in ev.entries.values() {
                       if let Entry::Node(n) = entry {
                           nodes += 1;
-                          if matches!(n.body, NodeBody::Code(_)) { code_nodes += 1; }
+                          if matches!(&n.body, NodeBody::Code(_)) { code_nodes += 1; }
                       }
                   }
               }
@@ -93,7 +93,7 @@ jobs:
               report.push_str(&format!("Loader errors: {}\\n", set.errors.len()));
               report.push_str(&format!("Decompile/export errors: {}\\n", export_errors.len()));
               report.push_str("\\nENEMY DROP ENTRY ADDRESSES\\n");
-              for (ty, addr) in drops { report.push_str(&format!("enemy_type={} code=0x{:08X}\\n", ty, addr)); }
+              for &(ty, addr) in &drops { report.push_str(&format!("enemy_type={} code=0x{:08X}\\n", ty, addr)); }
               report.push_str("\\nLOADER ERRORS\\n");
               for (id, e) in &set.errors { report.push_str(&format!("{:?}: {}\\n", id, e)); }
               report.push_str("\\nEXPORT ERRORS\\n");
