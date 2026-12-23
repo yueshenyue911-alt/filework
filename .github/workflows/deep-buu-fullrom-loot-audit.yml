@@ -115,7 +115,7 @@ jobs:
           import re
           root=Path("out/full_rom_scripts")
           hits=[]
-          terms=re.compile(r"loot|drop_|equipment|supply|zenie|run_script\\s*\\(\\s*49[679]",re.I)
+          terms=re.compile(r"loot|drop_|equipment|supply|zenie|run_script\s*\(\s*49[679]",re.I)
           for p in sorted(root.rglob("*.rhai")):
               s=p.read_text(errors="replace")
               if terms.search(s):
