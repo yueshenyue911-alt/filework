@@ -1,0 +1,64 @@
+name: Trace Buu Fury Instant Transmission confirm input
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-it-confirm-input.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/in/original.gba' | sha256sum -c -
+          test "$(stat -c %s work/in/original.gba)" = 9437184
+      - name: Disassemble complete player input and selector state paths
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          disasm() {
+            name="$1"; start="$2"; stop="$3"
+            arm-none-eabi-objdump -D -b binary -m arm --adjust-vma=0x08000000 -M force-thumb --start-address="$start" --stop-address="$stop" work/in/original.gba > "work/out/$name.asm"
+          }
+          disasm player_update_0D800_10000 0x0800D800 0x08010000
+          disasm player_update_10000_13000 0x08010000 0x08013000
+          disasm selector_logic_1A800_1B400 0x0801A800 0x0801B400
+          disasm selector_state_1B400_1B900 0x0801B400 0x0801B900
+          disasm selector_tail_1B900_1BD20 0x0801B900 0x0801BD20
+          disasm selector_object_22000_22900 0x08022000 0x08022900
+      - name: Extract exact input polling and confirmation candidates
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX, ARM_OP_IMM
+          rom=Path("work/in/original.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          targets={0x0801A800,0x0801A900,0x0801AA00,0x0801AB00,0x0801AC00,0x0801AD00,0x0801AE00,0x0801AF00,0x0801B000,0x0801B100,0x0801B200,0x0801B300,0x0801B400,0x0801B638,0x0801B6B0,0x0801B81A,0x0801B880,0x0801BB1A,0x08022186,0x080222D6}
+          out=[]
+          for off in range(0,len(rom)-4,2):
+              addr=0x08000000+off
+              ins=next(md.disasm(rom[off:off+4],addr,count=1),None)
+              if not ins or ins.id not in (ARM_INS_BL,ARM_INS_BLX) or not ins.operands: continue
+              op=ins.operands[0]
+              if op.type==ARM_OP_IMM:
+                  dst=op.imm & ~1
+                  if dst in targets:
+                      out.append(f"{addr:08X}: {ins.mnemonic} {ins.op_str} -> {dst:08X}")
+          Path("work/out/input_path_callers.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out))
+          PY
+      - name: Upload disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-confirm-input-trace
+          path: work/out/
+          retention-days: 7
