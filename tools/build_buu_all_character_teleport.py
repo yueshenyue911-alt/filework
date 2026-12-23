@@ -189,7 +189,7 @@ def main():
         assert SKILL_INSTANT_TRANSMISSION in skills
     for start, end in ((0x222C2, 0x222CC), (0x1BAE6, 0x1BAF0),
                        (0x7BCF30, 0x7BCFF0),
-                       (0x798E1B, 0x799D17), (0x799D17, 0x799A7B)):
+                       (0x798E1B, 0x799D17), (0x799D17, 0x799F00)):
         assert out[start:end] == src[start:end], (hex(start), hex(end))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
