@@ -28,7 +28,7 @@ jobs:
           expected = "f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7"
           assert hashlib.sha256(src).hexdigest() == expected
           assert len(src) == 9437184
-          assert src[0xA0:0xAC] == b"DBZBUUSFURY"
+          assert src[0xA0:0xAC] == b"DBZBUUSFURY\\x00"
           assert src[0xAC:0xB0] == b"BG3E"
           rom = bytearray(src)
 
