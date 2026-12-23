@@ -2,6 +2,7 @@ from pathlib import Path
 import re, hashlib, json, sys
 
 BASE=Path(sys.argv[1]); SRC=Path(sys.argv[2]); OUT=Path(sys.argv[3])
+# Build-time patch: keep all original enemy level and inventory eligibility rules.
 rom=bytearray(BASE.read_bytes())
 assert len(rom)==9437184
 
