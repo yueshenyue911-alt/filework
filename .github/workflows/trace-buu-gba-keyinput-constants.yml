@@ -1,0 +1,70 @@
+name: Deep scan Buu Fury GBA key input constants
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-gba-keyinput-constants.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/in/original.gba' | sha256sum -c -
+          test "$(stat -c %s work/in/original.gba)" = 9437184
+      - name: Scan all alignments and nearby IO address construction
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          rom=Path("work/in/original.gba").read_bytes()
+          values=[0x04000130,0x04000132,0x04000000,0x04000100]
+          out=[]
+          for value in values:
+              pats={value.to_bytes(n,'little') for n in (2,4)}
+              hits=[]
+              for pat in pats:
+                  p=0
+                  while True:
+                      p=rom.find(pat,p)
+                      if p<0: break
+                      hits.append(p); p+=1
+              out.append(f"VALUE 0x{value:08X}: {len(set(hits))} raw hits")
+              for off in sorted(set(hits))[:300]:
+                  out.append(f"  file 0x{off:X} / GBA 0x{0x08000000+off:08X} bytes {rom[off:off+8].hex(' ')}")
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
+          out.append("\\nLikely input manager routines: code loading from candidate literal pools")
+          # Find halfword LDR literal whose pool word is any aligned or unaligned occurrence
+          targets={}
+          for off in range(0,len(rom)-3):
+              val=struct.unpack_from("<I",rom,off)[0]
+              if val in values:
+                  targets.setdefault(off,[]).append(val)
+          for off in range(0,len(rom)-2,2):
+              ins=struct.unpack_from("<H",rom,off)[0]
+              if ins & 0xF800 != 0x4800: continue
+              pc=((0x08000000+off+4)&~3)
+              pool=pc+((ins&0xff)*4)-0x08000000
+              if pool in targets:
+                  out.append(f"\nLDR literal at 0x{0x08000000+off:08X}, pool 0x{0x08000000+pool:08X}, value 0x{targets[pool][0]:08X}")
+                  start=max(0,off-0x80)&~1; end=min(len(rom),off+0x100)&~1
+                  for i in md.disasm(rom[start:end],0x08000000+start):
+                      mark=" <==" if i.address==0x08000000+off else ""
+                      out.append(f"{i.address:08X}: {i.mnemonic:8} {i.op_str}{mark}")
+          Path("work/out/keyinput_constant_scan.txt").write_text("\\n".join(out)+"\\n")
+          print("\\n".join(out[:1000]))
+          PY
+      - name: Upload scan
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-keyinput-constant-scan
+          path: work/out/
+          retention-days: 7
