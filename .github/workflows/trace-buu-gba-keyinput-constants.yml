@@ -26,35 +26,40 @@ jobs:
           import struct
           from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
           rom=Path("work/in/original.gba").read_bytes()
-          values=[0x04000130,0x04000132,0x04000000,0x04000100]
+          values32=[0x04000130,0x04000132,0x04000000,0x04000100]
+          values16=[0x0130,0x0132]
           out=[]
-          for value in values:
-              pats={value.to_bytes(n,'little') for n in (2,4)}
-              hits=[]
-              for pat in pats:
-                  p=0
-                  while True:
-                      p=rom.find(pat,p)
-                      if p<0: break
-                      hits.append(p); p+=1
-              out.append(f"VALUE 0x{value:08X}: {len(set(hits))} raw hits")
-              for off in sorted(set(hits))[:300]:
+          targets={}
+          for value in values32:
+              pat=value.to_bytes(4,'little')
+              hits=[]; p=0
+              while True:
+                  p=rom.find(pat,p)
+                  if p<0: break
+                  hits.append(p); p+=1
+              out.append(f"VALUE32 0x{value:08X}: {len(hits)} hits")
+              for off in hits[:300]:
+                  targets[off]=value
+                  out.append(f"  file 0x{off:X} / GBA 0x{0x08000000+off:08X} bytes {rom[off:off+8].hex(' ')}")
+          for value in values16:
+              pat=value.to_bytes(2,'little')
+              hits=[]; p=0
+              while True:
+                  p=rom.find(pat,p)
+                  if p<0: break
+                  hits.append(p); p+=1
+              out.append(f"VALUE16 0x{value:04X}: {len(hits)} hits")
+              for off in hits[:100]:
                   out.append(f"  file 0x{off:X} / GBA 0x{0x08000000+off:08X} bytes {rom[off:off+8].hex(' ')}")
           md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
-          out.append("\\nLikely input manager routines: code loading from candidate literal pools")
-          # Find halfword LDR literal whose pool word is any aligned or unaligned occurrence
-          targets={}
-          for off in range(0,len(rom)-3):
-              val=struct.unpack_from("<I",rom,off)[0]
-              if val in values:
-                  targets.setdefault(off,[]).append(val)
+          out.append("\\nThumb LDR literal xrefs to IO addresses")
           for off in range(0,len(rom)-2,2):
               ins=struct.unpack_from("<H",rom,off)[0]
               if ins & 0xF800 != 0x4800: continue
               pc=((0x08000000+off+4)&~3)
               pool=pc+((ins&0xff)*4)-0x08000000
               if pool in targets:
-                  out.append(f"\nLDR literal at 0x{0x08000000+off:08X}, pool 0x{0x08000000+pool:08X}, value 0x{targets[pool][0]:08X}")
+                  out.append(f"\\nLDR literal at 0x{0x08000000+off:08X}, pool 0x{0x08000000+pool:08X}, value 0x{targets[pool]:08X}")
                   start=max(0,off-0x80)&~1; end=min(len(rom),off+0x100)&~1
                   for i in md.disasm(rom[start:end],0x08000000+start):
                       mark=" <==" if i.address==0x08000000+off else ""
