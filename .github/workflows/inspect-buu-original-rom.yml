@@ -1,0 +1,31 @@
+name: Inspect original Buu Fury ROM bytes
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-buu-original-rom.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact original release asset
+        run: |
+          set -euo pipefail
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          b=Path('original.gba').read_bytes()
+          print('size',len(b),'sha256',hashlib.sha256(b).hexdigest())
+          for start,end in [(0x222B0,0x222E0),(0x1BAD0,0x1BB10),(0x11560,0x115A0),(0x72A6E0,0x72A710)]:
+              print(f'RANGE {start:#x}-{end:#x}')
+              for p in range(start,end,16):
+                  print(f'{p:08x}: {b[p:p+16].hex(" ")}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-original-rom-for-disassembly
+          path: original.gba
+          retention-days: 7
