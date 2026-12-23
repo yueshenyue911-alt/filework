@@ -1,0 +1,49 @@
+name: Trace Buu Fury selector release flow
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-selector-release-flow.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disassemble selector control flow and input table
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL,ARM_INS_BLX,ARM_INS_B,ARM_OP_IMM
+          import struct
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          out=[]
+          def dump(a,z,label):
+            out.append(f"\n=== {label} {a:08X}-{z:08X} ===")
+            for x in md.disasm(b[a-base:z-base],a):
+              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}")
+          dump(0x08021C00,0x08022186,"selector_control")
+          dump(0x08021EEA,0x080220C2,"selector_input_helpers")
+          dump(0x0804FF60,0x0804FFD0,"input_index_table_bytes")
+          # Enumerate branches within the selector region to identify release/cancel edges.
+          out.append("\n=== BRANCHES IN SELECTOR CONTROL ===")
+          for x in md.disasm(b[0x21c00:0x22186],base+0x21c00):
+            if x.id in (ARM_INS_B,ARM_INS_BL,ARM_INS_BLX) and x.operands and x.operands[0].type==ARM_OP_IMM:
+              out.append(f"{x.address:08X}: {x.mnemonic} -> {x.operands[0].imm:08X}")
+          Path("out/selector_release_flow.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out[:1800]))
+          print("lines",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-selector-release-flow
+          path: out/
+          retention-days: 7
