@@ -1,0 +1,66 @@
+name: Deep Buu Fury selector methods
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/deep-buu-selector-methods.yml"
+permissions:
+  contents: read
+jobs:
+  methods:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify ROM
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+      - name: Decode selector vtable methods and call graph
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL,ARM_INS_BLX,ARM_OP_IMM
+          import struct
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          out=[]
+          def dump(a,z,label):
+            out.append(f"\n===== {label} {a:08X}-{z:08X} =====")
+            for x in md.disasm(b[a-base:z-base],a):
+              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}")
+          for a,z,n in [
+            (0x08022140,0x080221B0,"selector_vtable_methods"),
+            (0x080221B0,0x080222E0,"selector_following_methods"),
+            (0x080222D0,0x08022320,"selector_ctor_entry"),
+            (0x0804023C,0x08040290,"input_query"),
+            (0x08021B80,0x08021F0A,"selector_constructor_and_init"),
+          ]: dump(a,z,n)
+          # Find code references to selector vtable and relevant method entrypoints.
+          vals=[0x0804D260,0x0802214E,0x08022154,0x08022192,0x080222D6,0x08021FDE,0x08021EEA]
+          out.append("\n===== RAW REFERENCE SCAN (word-aligned) =====")
+          for v in vals:
+            hits=[]
+            for p in range(0,len(b)-4,4):
+              if struct.unpack_from("<I",b,p)[0] in (v,v|1): hits.append(base+p)
+            out.append(f"{v:08X}: "+", ".join(f"{h:08X}" for h in hits[:100]))
+          # Scan literal pools for self-relative pointer words that resolve to selector methods.
+          out.append("\n===== RELATIVE VTABLE METHOD REFS =====")
+          for p in range(0,len(b)-4,4):
+            w=struct.unpack_from("<I",b,p)[0]
+            for target in vals:
+              if ((p+base+w)&0xffffffff)==target or ((p+base+w)&0xffffffff)==(target|1):
+                out.append(f"word@{base+p:08X}={w:08X} -> {target:08X}")
+          Path("out/selector_methods.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out[:2600]))
+          print("lines",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-selector-methods
+          path: out/
+          retention-days: 14
