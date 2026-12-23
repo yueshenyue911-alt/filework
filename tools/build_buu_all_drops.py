@@ -73,14 +73,44 @@ assert len(eq)<3154 and len(it)<836,(len(eq),len(it))
 rom[0x798e1b:0x798e1b+len(eq)]=eq
 rom[0x799d17:0x799d17+len(it)]=it
 
-# Verified event 497 bytecode chance(5), chance(85), chance(25) operands.
-base=0x799a7b
-for rel,old in ((0x11c,5),(0x15c,85),(0x178,25)):
-    assert rom[base+rel:base+rel+4]==bytes((0,old,2,0x1a)),(hex(rel),rom[base+rel:base+rel+4].hex())
-    rom[base+rel+1]=100
+# Event 497 dispatcher: force any enemy-specific item, then run the three complete drop routines.
+def enc_varint(v):
+    z=(((-v)&0xffffffff)<<1|1) if v<0 else (v<<1)
+    groups=[z&0x7f]; z >>= 7
+    while z:
+        groups.append((z&0x7f)|0x80); z >>= 7
+    return bytes(reversed(groups))
+master=bytearray()
+def push(v):
+    if 0<=v<=255: master.extend((0x00,v))
+    else: master.append(0x01); master.extend(enc_varint(v))
+def native(n): master.extend((0x02,n))
+def op(n): master.append(n)
+def jz():
+    p=len(master); master.extend((0x13,0,0)); return p
+def patch_jz(p,target):
+    d=target-(p+1); assert 0<=d<=65535
+    master[p+1:p+3]=d.to_bytes(2,"big")
+# P1 != -1 && P1 != -2: enemy-specific forced equipment.
+native(5); push(-1); op(0x0c)
+native(5); push(-2); op(0x0c); op(0x04)
+skip_forced=jz()
+# Only drop the forced item if it is not already owned.
+native(5); native(146); push(0); op(0x0b)
+skip_forced_drop=jz()
+native(5); native(134)
+forced_done=len(master)
+patch_jz(skip_forced,forced_done); patch_jz(skip_forced_drop,forced_done)
+# These nested calls share P0/P1; each retains the original enemy loot level.
+for script_id in (496,499,500):
+    push(script_id); native(4); native(0xD7)
+op(0x11)
+master_code=bytes(master)
+assert len(master_code)<668,len(master_code)
+rom[0x799a7b:0x799a7b+len(master_code)]=master_code
 
 rom[0xbd]=(-sum(rom[0xa0:0xbd])-0x19)&0xff
 OUT.parent.mkdir(parents=True,exist_ok=True); OUT.write_bytes(rom)
 print(json.dumps({"output":str(OUT),"bytes":len(rom),"sha256":hashlib.sha256(rom).hexdigest(),
  "equipment_rules":len(equip),"equipment_code_bytes":len(eq),"supply_rules":len(supplies),
- "supply_code_bytes":len(it),"guaranteed_chances":[5,85,25],"header_checksum":rom[0xbd]},indent=2))
+ "supply_code_bytes":len(it),"event497_dispatcher_bytes":len(master_code),"header_checksum":rom[0xbd]},indent=2))
