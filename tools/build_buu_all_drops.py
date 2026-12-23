@@ -101,9 +101,15 @@ skip_forced_drop=jz()
 native(5); native(134)
 forced_done=len(master)
 patch_jz(skip_forced,forced_done); patch_jz(skip_forced_drop,forced_done)
-# These nested calls share P0/P1; each retains the original enemy loot level.
-for script_id in (496,499,500):
+# Guaranteed loot categories are processed independently.
+# Restore a visible pile of small coins (8 drops), then add one guaranteed
+# top-denomination coin. Event 500 uses P0 to select denomination:
+# P0=48 forces drop_zenie(0); P0=448 forces drop_zenie(3).
+for script_id in (496,499):
     push(script_id); native(4); native(0xD7)
+for _ in range(8):
+    push(500); push(48); native(0xD7)
+push(500); push(448); native(0xD7)
 op(0x11)
 master_code=bytes(master)
 assert len(master_code)<668,len(master_code)
