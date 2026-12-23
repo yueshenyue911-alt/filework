@@ -1,0 +1,56 @@
+name: Trace Buu Fury input class callers
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-input-class-callers.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and trace input class call graph
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL,ARM_INS_BLX,ARM_OP_IMM
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          targets=[0x08021C0C,0x08021C40,0x08021CC0,0x08021FDE,0x08021F0A,0x08021EEA,0x08022186,0x08022192]
+          out=[]
+          for off in range(0,len(b)-4,2):
+            x=next(md.disasm(b[off:off+4],base+off,count=1),None)
+            if not x or x.id not in (ARM_INS_BL,ARM_INS_BLX): continue
+            for op in x.operands:
+              if op.type==ARM_OP_IMM and (op.imm&0xfffffffe) in targets:
+                t=op.imm&0xfffffffe
+                lo=max(0,off-0x40)&~1; hi=min(len(b),off+0x80)&~1
+                out.append(f"\n===== CALLER {x.address:08X} -> {t:08X} =====")
+                for q in md.disasm(b[lo:hi],base+lo):
+                  out.append(f"{q.address:08X}: {q.mnemonic:8} {q.op_str}")
+          for a,z,n in [(0x08021C0C,0x08021CC0,"input_object_ctor"),(0x08021CC0,0x08021EEA,"adjacent_input_method"),(0x08021FDE,0x080220C2,"input_vtable_update")]:
+            out.append(f"\n===== FUNCTION {n} {a:08X}-{z:08X} =====")
+            for q in md.disasm(b[a-base:z-base],a):
+              out.append(f"{q.address:08X}: {q.mnemonic:8} {q.op_str}")
+          out.append("\n===== VTABLE 080492D4 =====")
+          for p in range(0x080492D4,0x08049380,4):
+            raw=struct.unpack_from("<I",b,p-base)[0]; s=raw if raw<0x80000000 else raw-0x100000000
+            out.append(f"{p:08X}: {raw:08X} -> {(p+s)&0xffffffff:08X}")
+          Path("out/input_class_callers.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-input-class-callers
+          path: out/
+          retention-days: 14
