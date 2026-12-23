@@ -8,6 +8,7 @@ on:
       - "tools/build_buu_all_character_teleport.py"
       - "tools/build_buu_teleport_anywhere.py"
       - "tools/build_buu_save_menu_fix.py"
+      - "tools/build_buu_xp_gear_level1.py"
 permissions:
   contents: read
 jobs:
@@ -96,11 +97,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/build_buu_save_menu_fix.py out/Dragon_Ball_Z_Buus_Fury_teleport_anywhere.gba out/Dragon_Ball_Z_Buus_Fury_save_menu_fixed.gba out/SAVE_MENU_FIX_MANIFEST.json
+      - name: Set all XP bonus equipment requirements to level 1
+        run: |
+          set -euo pipefail
+          python3 tools/build_buu_xp_gear_level1.py out/Dragon_Ball_Z_Buus_Fury_save_menu_fixed.gba out/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba out/XP_GEAR_LEVEL1_MANIFEST.json
       - name: Re-parse and validate the final ROM bytecode and all 522 events
         run: |
           set -euo pipefail
           cd decomp/engine
-          cargo run --release -p wf-script --example audit_all -- ../../out/Dragon_Ball_Z_Buus_Fury_save_menu_fixed.gba ../../out/final_scripts
+          cargo run --release -p wf-script --example audit_all -- ../../out/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba ../../out/final_scripts
           cd ../..
           grep -q 'Events loaded: 522 / 522' out/final_scripts/FULL_ROM_AUDIT.txt
           grep -q 'Enemy type drop entries: 82' out/final_scripts/FULL_ROM_AUDIT.txt
@@ -109,7 +114,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import hashlib,json
-          p=Path("out/Dragon_Ball_Z_Buus_Fury_save_menu_fixed.gba")
+          p=Path("out/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba")
           b=p.read_bytes()
           assert len(b)==9437184
           assert sum(b[0xA0:0xBE])+0x19 & 0xff == 0
@@ -128,6 +133,8 @@ jobs:
             out/Dragon_Ball_Z_Buus_Fury_all_playable_characters_teleport.gba
             out/Dragon_Ball_Z_Buus_Fury_teleport_anywhere.gba
             out/Dragon_Ball_Z_Buus_Fury_save_menu_fixed.gba
+            out/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba
+            out/XP_GEAR_LEVEL1_MANIFEST.json
             out/SAVE_MENU_FIX_MANIFEST.json
             out/TELEPORT_ANYWHERE_MANIFEST.json
             out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba
