@@ -1,0 +1,54 @@
+name: Trace Buu Fury button query helper callers
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-button-query-callers.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o work/in/original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  work/in/original.gba' | sha256sum -c -
+          test "$(stat -c %s work/in/original.gba)" = 9437184
+      - name: Find calls to input query and player state helpers
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          rom=Path("work/in/original.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
+          targets={0x0803D5B8:"input_query_3D5B8",0x0803D4A0:"input_read_3D4A0",0x0803D63C:"input_helper_3D63C",0x0803D876:"mode_end_3D876"}
+          out=[]
+          for start,end in [(0x10000,0x50000),(0x50000,0x90000),(0x90000,0x180000)]:
+              code=rom[start:end]
+              for ins in md.disasm(code,0x08000000+start):
+                  if ins.mnemonic=="bl":
+                      try: dst=int(ins.op_str.strip(),16)
+                      except: continue
+                      if dst in targets:
+                          off=ins.address-0x08000000
+                          lo=max(start,off-0x30)&~1; hi=min(end,off+0x60)&~1
+                          out.append(f"\\n=== {targets[dst]} caller 0x{ins.address:08X} ===")
+                          for x in md.disasm(rom[lo:hi],0x08000000+lo):
+                              mark=" <CALL>" if x.address==ins.address else ""
+                              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}{mark}")
+          Path("work/out/button_query_callers.txt").write_text("\\n".join(out)+"\\n")
+          print("\\n".join(out[:2400]))
+          print(f"Found {len(out)} output lines for button helper callers.")
+          PY
+      - name: Upload button query caller trace
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-button-query-callers
+          path: work/out/
+          retention-days: 7
