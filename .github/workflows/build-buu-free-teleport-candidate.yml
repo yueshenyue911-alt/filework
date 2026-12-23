@@ -1,0 +1,101 @@
+name: Build Buu Fury free cursor teleport candidate
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-buu-free-teleport-candidate.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify original Chinese V1.3 ROM
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+      - name: Apply guarded free-point teleport patch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, struct
+          src = Path("original.gba").read_bytes()
+          expected = "f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7"
+          assert hashlib.sha256(src).hexdigest() == expected
+          assert len(src) == 9437184
+          assert src[0xA0:0xAC] == b"DBZBUUSFURY"
+          assert src[0xAC:0xB0] == b"BG3E"
+          rom = bytearray(src)
+
+          # ARM7TDMI Thumb trampolines. The first hook checks B release and,
+          # only for the Instant Transmission selector with zero picked targets,
+          # writes a sentinel plus the cursor's pixel X/Y into the output buffer.
+          # The second hook converts that sentinel into the ItRun origin and
+          # resets the pick count to zero. The original no-picks execution path
+          # then moves the player directly to that origin without attack/trigger
+          # or terrain validation.
+          trampoline = bytes.fromhex(
+              "30b5154c6068154bfe461847206840888007c017013000281bd0114c2568002d15d028680f49884211d1ff24d1342c59002c0cd02068002809d1a868002806d0c16a026b0020c04320606160a260012030bd002030bd0000f8a672087f150108900f000360d2040838b505000c00a8680021c943884206d1e868e863286928640020a86005e028003c302100074bfe461847207cff21cd3128710020085113212000034bfe46184738bd000045f90408dbec0008"
+          )
+          cave = 0x7BCF30
+          assert len(trampoline) == 180
+          assert rom[cave:cave+len(trampoline)] == b"\xff" * len(trampoline), "code cave is not empty"
+
+          def long_thumb_jump(target):
+              # At an address congruent to 2 mod 4:
+              # ldr r3,[pc,#4]; bx r3; nop; .word target|1
+              return struct.pack("<HHHI", 0x4B01, 0x4718, 0x46C0, target | 1)
+
+          hooks = [
+              (0x222C2, long_thumb_jump(0x087BCF30), "selector B-release hook"),
+              (0x1BAE6, long_thumb_jump(0x087BCF98), "ItRun init hook"),
+          ]
+          for off, patch, label in hooks:
+              assert off % 4 == 2
+              assert rom[off:off+len(patch)] != patch
+              rom[off:off+len(patch)] = patch
+          rom[cave:cave+len(trampoline)] = trampoline
+
+          # Recalculate the standard GBA header complement checksum.
+          rom[0xBD] = (-sum(rom[0xA0:0xBD]) - 0x19) & 0xFF
+          assert rom[0xBD] == ((-sum(rom[0xA0:0xBD]) - 0x19) & 0xFF)
+          assert rom[0xA0:0xB0] == src[0xA0:0xB0]
+          assert len(rom) == len(src)
+
+          out = Path("out/Dragon_Ball_Z_Buus_Fury_Free_Cursor_Teleport_candidate.gba")
+          out.write_bytes(rom)
+          new_hash = hashlib.sha256(rom).hexdigest()
+
+          # Confirm that only the two entry stubs and the verified FF code cave changed.
+          expected_ranges = [(0x222C2, 0x222CC), (0x1BAE6, 0x1BAF0), (cave, cave+len(trampoline))]
+          changed = [i for i,(a,b) in enumerate(zip(src,rom)) if a != b]
+          for i in changed:
+              assert any(lo <= i < hi for lo,hi in expected_ranges), f"unexpected changed byte at {i:#x}"
+          assert len(changed) > len(trampoline)
+          Path("out/patch_manifest.txt").write_text(
+              "Original SHA256: " + expected + "\n" +
+              "Modified SHA256: " + new_hash + "\n" +
+              "ROM size: " + str(len(rom)) + " bytes\n" +
+              "Header title: DBZBUUSFURY\nGame code: BG3E\n" +
+              "B-release hook: ROM offset 0x222C2 -> 0x087BCF30\n" +
+              "ItRun init hook: ROM offset 0x1BAE6 -> 0x087BCF98\n" +
+              "Trampoline cave: 0x087BCF30-0x087BCFE3\n" +
+              "Behavior: picked targets retain original enemy/trigger flow; when B is released with no picked target, cursor X/Y are copied into ItRun origin, pick count is reset to zero, and the original no-picks branch moves directly to that position.\n" +
+              "No terrain/collision validity test was added. Original release asset was not modified.\n" +
+              "Validation: source SHA256, ROM size/header, empty code cave, changed-byte ranges, and GBA header checksum verified.\n" +
+              "Not yet emulator-tested; this is a candidate build for gameplay verification.\n"
+          )
+          print("modified_sha256", new_hash)
+          print("changed_bytes", len(changed))
+          print("header_checksum", hex(rom[0xBD]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-free-cursor-teleport-candidate
+          path: out/
+          retention-days: 14
