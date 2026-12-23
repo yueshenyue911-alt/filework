@@ -1,0 +1,50 @@
+name: Inspect Buu Fury callback table
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-buu-callback-table.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and dump callback table
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          out=[]
+          for start,end in [(0x08049180,0x08049400),(0x08021B80,0x08022320),(0x08021CC0,0x08021EEA),(0x08021FDE,0x080220C2)]:
+            out.append(f"\n===== WORDS {start:08X}-{end:08X} =====")
+            for a in range(start,end,4):
+              p=a-base; raw=struct.unpack_from("<I",b,p)[0]; s=raw if raw<0x80000000 else raw-0x100000000
+              rel=(a+s)&0xffffffff
+              if 0x08000000<=rel<0x09000000:
+                out.append(f"{a:08X}: {raw:08X} -> {rel:08X}")
+              else:
+                out.append(f"{a:08X}: {raw:08X}")
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
+          for start,end in [(0x08049000,0x08049200),(0x08049300,0x08049400)]:
+            p=start-base
+            out.append(f"\n===== DISASM {start:08X}-{end:08X} =====")
+            for x in md.disasm(b[p:end-base],start):
+              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}")
+          Path("out/callback_table.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-callback-table
+          path: out/
+          retention-days: 14
