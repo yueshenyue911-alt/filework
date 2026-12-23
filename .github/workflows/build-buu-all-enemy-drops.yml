@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/build-buu-all-enemy-drops.yml"
       - "tools/build_buu_all_drops.py"
+      - "tools/build_buu_all_character_teleport.py"
 permissions:
   contents: read
 jobs:
@@ -81,11 +82,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/build_buu_all_drops.py out/perfect_teleport_base.gba out/base_scripts/scripts/events out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba | tee out/BUILD_MANIFEST.json
+      - name: Give every playable character permanent Instant Transmission
+        run: |
+          set -euo pipefail
+          python3 tools/build_buu_all_character_teleport.py out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba out/Dragon_Ball_Z_Buus_Fury_all_playable_characters_teleport.gba out/ALL_CHARACTER_TELEPORT_MANIFEST.json
       - name: Re-parse and validate the final ROM bytecode and all 522 events
         run: |
           set -euo pipefail
           cd decomp/engine
-          cargo run --release -p wf-script --example audit_all -- ../../out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba ../../out/final_scripts
+          cargo run --release -p wf-script --example audit_all -- ../../out/Dragon_Ball_Z_Buus_Fury_all_playable_characters_teleport.gba ../../out/final_scripts
           cd ../..
           grep -q 'Events loaded: 522 / 522' out/final_scripts/FULL_ROM_AUDIT.txt
           grep -q 'Enemy type drop entries: 82' out/final_scripts/FULL_ROM_AUDIT.txt
@@ -94,7 +99,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import hashlib,json
-          p=Path("out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba")
+          p=Path("out/Dragon_Ball_Z_Buus_Fury_all_playable_characters_teleport.gba")
           b=p.read_bytes()
           assert len(b)==9437184
           assert sum(b[0xA0:0xBE])+0x19 & 0xff == 0
@@ -108,10 +113,12 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: buu-fury-all-eligible-drops-100
+          name: buu-fury-all-playable-characters-teleport
           path: |
+            out/Dragon_Ball_Z_Buus_Fury_all_playable_characters_teleport.gba
             out/Dragon_Ball_Z_Buus_Fury_all_eligible_drops_100.gba
             out/BUILD_MANIFEST.json
+            out/ALL_CHARACTER_TELEPORT_MANIFEST.json
             out/FINAL_VALIDATION.json
             out/final_scripts/FULL_ROM_AUDIT.txt
           retention-days: 30
