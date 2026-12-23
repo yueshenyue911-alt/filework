@@ -1,0 +1,49 @@
+name: Trace Buu Fury player vtable methods
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-player-vtable-methods.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and decode player vtable
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL,ARM_INS_BLX,ARM_OP_IMM
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          targets=[0x08010B80,0x08010BDA,0x08010046,0x0800EFA4,0x0800F40C,0x08011068,0x0800F532,0x0800F506,0x08010E02,0x0800ED18,0x080109A0,0x0800ED6E,0x08010D5A,0x0800FFDA,0x08010D0C,0x08010C4E,0x08010D30]
+          out=[]
+          for t in targets:
+            out.append(f"\n===== FUNCTION {t:08X} =====")
+            for x in md.disasm(b[t-base:t-base+0x100],t):
+              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}")
+            calls=[]
+            for off in range(0,len(b)-4,2):
+              x=next(md.disasm(b[off:off+4],base+off,count=1),None)
+              if not x or x.id not in (ARM_INS_BL,ARM_INS_BLX): continue
+              if any(op.type==ARM_OP_IMM and (op.imm&0xfffffffe)==t for op in x.operands):
+                calls.append(x.address)
+            out.append("direct_callers: "+", ".join(f"{v:08X}" for v in calls[:200]))
+          Path("out/player_vtable_methods.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out[:6000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-player-vtable-methods
+          path: out/
+          retention-days: 14
