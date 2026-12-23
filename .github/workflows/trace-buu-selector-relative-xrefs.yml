@@ -1,0 +1,46 @@
+name: Trace Buu Fury selector relative xrefs
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-selector-relative-xrefs.yml"
+permissions:
+  contents: read
+jobs:
+  xrefs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and scan relative function pointers
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          targets=[0x08021CC0,0x08021FDE,0x08021F0A,0x08021EEA,0x08021FF8,0x080220BC,0x08022186,0x08022192,0x080222C2,0x080222E0,0x0801BB1A]
+          out=[]
+          for t in targets:
+            hits=[]
+            for p in range(0,len(b)-3,4):
+              raw=struct.unpack_from("<I",b,p)[0]
+              s=raw if raw<0x80000000 else raw-0x100000000
+              for v in (base+p+s, base+p+4+s, base+s):
+                if (v & 0xfffffffe)==(t & 0xfffffffe):
+                  hits.append((base+p,raw,v))
+                  break
+            out.append(f"\n===== TARGET {t:08X} =====")
+            out.extend(f"word@{p:08X} raw={raw:08X} resolves={v:08X}" for p,raw,v in hits[:300])
+            out.append(f"count={len(hits)}")
+          Path("out/selector_relative_xrefs.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-selector-relative-xrefs
+          path: out/
+          retention-days: 14
