@@ -32,18 +32,18 @@ jobs:
           assert src[0xAC:0xB0] == b"BG3E"
           rom = bytearray(src)
 
-          # ARM7TDMI Thumb trampolines. The first hook checks B release and,
+          # ARM7TDMI Thumb trampolines. Indirect Thumb calls explicitly set LR bit 0 before BX, The first hook checks B release and,
           # only for the Instant Transmission selector with zero picked targets,
           # writes a sentinel plus the cursor's pixel X/Y into the output buffer.
           # The second hook converts that sentinel into the ItRun origin and
-          # resets the pick count to zero. The original no-picks execution path
+          # resets the pick count to zero. Every indirect Thumb call returns in Thumb state. The original no-picks execution path
           # then moves the player directly to that origin without attack/trigger
           # or terrain validation.
           trampoline = bytes.fromhex(
-              "38b5154c6068154bfe461847206840888007c017013000281bd0114c2568002d15d028680f49884211d1ff24d1342c59002c0cd02068002809d1a868002806d0c16a026b0020c04320606160a260012038bd002038bd0000f8a672087f150108900f000360d2040838b505000c00a8680021c943884206d1e868e863286928640020a86005e028003c302100074bfe461847207cff21cd3128710020085113212000034bfe46184738bd000045f90408dbec0008"
+              "38b5164c6068164b0322fe4696441847206840888007c017013000281bd0114c2568002d15d028680f49884211d1ff24d1342c59002c0cd02068002809d1a868002806d0c16a026b0020c04320606160a260012038bd002038bd0000f8a672087f150108900f000360d2040838b5051c0c1ca8680021c943884206d1e868e863286928640020a86007e0281c3c30211c094b0322fe4696441847207cff21cd312871002008511321201c044b0322fe469644184738bd000045f90408dbec0008"
           )
           cave = 0x7BCF30
-          assert len(trampoline) == 180
+          assert len(trampoline) == 192
           assert rom[cave:cave+len(trampoline)] == b"\xff" * len(trampoline), "code cave is not empty"
 
           def long_thumb_jump(target):
@@ -53,7 +53,7 @@ jobs:
 
           hooks = [
               (0x222C2, long_thumb_jump(0x087BCF30), "selector B-release hook"),
-              (0x1BAE6, long_thumb_jump(0x087BCF98), "ItRun init hook"),
+              (0x1BAE6, long_thumb_jump(0x087BCF9C), "ItRun init hook"),
           ]
           for off, patch, label in hooks:
               assert off % 4 == 2
@@ -83,8 +83,8 @@ jobs:
               "ROM size: " + str(len(rom)) + " bytes\n" +
               "Header title: DBZBUUSFURY\nGame code: BG3E\n" +
               "B-release hook: ROM offset 0x222C2 -> 0x087BCF30\n" +
-              "ItRun init hook: ROM offset 0x1BAE6 -> 0x087BCF98\n" +
-              "Trampoline cave: 0x087BCF30-0x087BCFE3\n" +
+              "ItRun init hook: ROM offset 0x1BAE6 -> 0x087BCF9C\n" +
+              "Trampoline cave: 0x087BCF30-0x087BCFEF\n" +
               "Behavior: picked targets retain original enemy/trigger flow; when B is released with no picked target, cursor X/Y are copied into ItRun origin, pick count is reset to zero, and the original no-picks branch moves directly to that position.\n" +
               "No terrain/collision validity test was added. Original release asset was not modified.\n" +
               "Validation: source SHA256, ROM size/header, empty code cave, changed-byte ranges, and GBA header checksum verified.\n" +
