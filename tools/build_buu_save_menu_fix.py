@@ -60,7 +60,7 @@ def main():
     out[IDLE_CHECK_OFFSET:IDLE_CHECK_OFFSET + len(NEW_IDLE_CHECK)] = NEW_IDLE_CHECK
 
     changed = [i for i, (a, b) in enumerate(zip(src, out)) if a != b]
-    expected_changed = [ARROWS_FLAG_OFFSET, ARROWS_FLAG_OFFSET + 1] + list(
+    expected_changed = [ARROWS_FLAG_OFFSET] + list(
         range(IDLE_CHECK_OFFSET, IDLE_CHECK_OFFSET + len(OLD_IDLE_CHECK))
     )
     assert changed == expected_changed, [hex(x) for x in changed]
