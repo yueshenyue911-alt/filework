@@ -1,0 +1,45 @@
+name: Inspect Buu Fury class vtable descriptors
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-buu-class-vtable-descriptors.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and inspect descriptor region
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          out=[]; md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
+          for start,end in [(0x08048540,0x08048600),(0x08021B80,0x080220C2),(0x080491F0,0x08049390)]:
+            out.append(f"\n===== HEX/WORDS {start:08X}-{end:08X} =====")
+            for p in range(start-base,end-base,4):
+              raw=struct.unpack_from("<I",b,p)[0]; a=base+p
+              s=raw if raw<0x80000000 else raw-0x100000000
+              rel=(a+s)&0xffffffff
+              out.append(f"{a:08X}: {raw:08X} -> {rel:08X}")
+            out.append(f"\n===== THUMB DISASM {start:08X}-{end:08X} =====")
+            for q in md.disasm(b[start-base:end-base],start):
+              out.append(f"{q.address:08X}: {q.mnemonic:8} {q.op_str}")
+          Path("out/vtable_descriptors.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-vtable-descriptors
+          path: out/
+          retention-days: 14
