@@ -1,0 +1,55 @@
+name: Deep Buu Fury full ROM RAM xrefs
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/deep-buu-fullrom-ram-xrefs.yml"
+permissions:
+  contents: read
+jobs:
+  xrefs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ROM and scan complete image
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fL 'https://github.com/yueshenyue911-alt/filework/releases/download/1.0/Dragon.Ball.Z.-.Buu.s.Fury.CHS.V1.3.gba' -o original.gba
+          echo 'f7fba1dd6adf41251698a3904850d03e56510c9b4332b855df1a5b9c236793c7  original.gba' | sha256sum -c -
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
+          from capstone.arm import ARM_INS_LDR,ARM_OP_MEM
+          b=Path("original.gba").read_bytes(); base=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          out=[]; found=set()
+          for off in range(0,len(b)-4,2):
+            x=next(md.disasm(b[off:off+4],base+off,count=1),None)
+            if not x or x.id!=ARM_INS_LDR or len(x.operands)<2: continue
+            m=x.operands[1]
+            if m.type!=ARM_OP_MEM or m.mem.base!=15: continue
+            lit=((x.address+4)&~3)+m.mem.disp; p=lit-base
+            if p<0 or p+4>len(b): continue
+            v=struct.unpack_from("<I",b,p)[0]
+            if 0x02000000<=v<0x04000000 and (v & 0xffff0000) in (0x02000000,0x03000000):
+              key=(x.address,v)
+              if key in found: continue
+              found.add(key)
+              lo=max(0,off-0x70)&~1; hi=min(len(b),off+0xc0)&~1
+              out.append(f"\n===== LDRLIT {x.address:08X} -> {v:08X} pool={lit:08X} =====")
+              for q in md.disasm(b[lo:hi],base+lo):
+                out.append(f"{q.address:08X}: {q.mnemonic:8} {q.op_str}")
+          out.append("\n===== MATCH COUNT =====")
+          out.append(str(len(found)))
+          Path("out/fullrom_ram_xrefs.txt").write_text("\n".join(out)+"\n")
+          print("\n".join(out[:5000])); print("matches",len(found),"lines",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-fullrom-ram-xrefs
+          path: out/
+          retention-days: 14
