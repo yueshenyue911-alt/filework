@@ -32,7 +32,7 @@ jobs:
           mod=Path("roms/7.gba").read_bytes()
           md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
           ROM=0x08000000
-          hooks=[("hook_A",0x2e83c,0x7bd120),("hook_B",0x2e957,0x7bd140),("hook_C",0x2ecea,0x7bd07a)]
+          hooks=[("hook_A",0x48a0,0x7bd070),("hook_B",0x49f2,0x7bd094),("hook_C",0x2ecea,0x7bd0f8)]
 
           def decode_cfg(buf, start, limit=500):
               todo=[start]; seen=set(); insns={}
