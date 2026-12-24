@@ -1,0 +1,96 @@
+name: Extract Buu's Fury character assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout mod workspace
+        uses: actions/checkout@v4
+
+      - name: Download verified sixth-perfect ROM artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: buu-fury-teleport-anywhere
+          run-id: 51368750169
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: input-artifact
+
+      - name: Locate baseline ROM
+        id: rom
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROM="$(find input-artifact -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)"
+          test -n "$ROM"
+          echo "path=$ROM" >> "$GITHUB_OUTPUT"
+          sha256sum "$ROM"
+          python3 - "$ROM" <<'PY'
+          import hashlib, pathlib, sys
+          p=pathlib.Path(sys.argv[1]); b=p.read_bytes()
+          assert len(b)==9437184, len(b)
+          assert b[0xAC:0xB0]==b'BG3E', b[0xAC:0xB0]
+          assert b[0xBC]==0, b[0xBC]
+          expected='dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102'
+          actual=hashlib.sha256(b).hexdigest()
+          assert actual==expected, actual
+          print('Verified sixth-perfect baseline:', actual)
+          PY
+
+      - name: Checkout DragonByteZ extraction tool
+        uses: actions/checkout@v4
+        with:
+          repository: spicybung/DragonByteZ
+          path: DragonByteZ
+          persist-credentials: false
+
+      - name: Permit expanded ROM size while preserving BG3E revision checks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('DragonByteZ/src/rom.cpp')
+          s=p.read_text()
+          old='return rom.size() == buus_fury_usa_rev0.expected_size &&'
+          new='return rom.size() >= buus_fury_usa_rev0.expected_size &&'
+          if old not in s:
+              raise SystemExit('Expected Buu Fury size check was not found; refusing to patch tool source')
+          p.write_text(s.replace(old,new,1))
+          PY
+
+      - name: Build DragonByteZ CLI
+        run: |
+          cmake -S DragonByteZ -B DragonByteZ/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build DragonByteZ/build --parallel 2
+
+      - name: Extract game graphics and all character animations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p extracted
+          DragonByteZ/build/dragonbytez-cli header "${{ steps.rom.outputs.path }}" | tee extracted/rom_header.txt
+          DragonByteZ/build/dragonbytez-cli graphics "${{ steps.rom.outputs.path }}" -o extracted/graphics
+          test -s extracted/graphics/character_sprites.csv
+          test -s extracted/graphics/character_sprite_gallery.html
+          test -s extracted/graphics/sprite_extraction_status.txt
+          cat extracted/graphics/sprite_extraction_status.txt
+
+      - name: Package extraction results
+        run: |
+          cd extracted
+          zip -qr ../buu-fury-character-assets.zip .
+
+      - name: Upload character asset extraction
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-character-assets
+          path: buu-fury-character-assets.zip
+          if-no-files-found: error
+          retention-days: 14
