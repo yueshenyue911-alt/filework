@@ -39,7 +39,7 @@ for off in range(0,code_end-base-2,2):
     if not ins or ins.id!=ARM_INS_LDR or len(ins.operands)<2:
         continue
     mem=ins.operands[1]
-    if mem.type!=ARM_OP_MEM or mem.mem.base!=15:
+    if mem.type!=ARM_OP_MEM or ins.reg_name(mem.mem.base)!="pc":
         continue
     lit=((addr+4)&~3)+mem.mem.disp
     if lit<base or lit+4>base+len(rom): continue
@@ -75,7 +75,7 @@ for start in bounds:
             if ops[0].type==ARM_OP_REG:
                 regs[rn(ops[0])]=None
         # PC-relative literal load.
-        if m=="ldr" and len(ops)>=2 and ops[1].type==ARM_OP_MEM and ops[1].mem.base==15 and ops[0].type==ARM_OP_REG:
+        if m=="ldr" and len(ops)>=2 and ops[1].type==ARM_OP_MEM and ins.reg_name(ops[1].mem.base)=="pc" and ops[0].type==ARM_OP_REG:
             lit=((ins.address+4)&~3)+ops[1].mem.disp
             val=u32(lit) if base<=lit<base+len(rom)-3 else None
             regs[rn(ops[0])]=val
