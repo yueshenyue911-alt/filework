@@ -191,6 +191,8 @@ object_factory_checks = {
  'reads_record_skill_count': '[r2, #0xc]' in record_sources['record_object_constructor'].lower(),
  'caller_invokes_constructor': 'bl       |object_construct6|' in all_asm_text,
  'caller_passes_record_index': 'ldr      r1, [r0, #8]' in all_asm_text,
+ 'dispatch_table_0x49758_references_callback': '0x08049758,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
+ 'dispatch_table_0x4AC88_references_callback': '0x0804AC88,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
 }
 eeprom_transfer_checks = {
  'write_orchestration_calls_descriptor_selector': 'bl       |sub_080407a0|' in all_asm_text,
@@ -199,6 +201,7 @@ eeprom_transfer_checks = {
  'writer_caller_invokes_full_image_path': 'bl       |irq_writemaster2|' in all_asm_text,
  'read_retry_calls_block_reader': 'bl       |sub_08040b24|' in all_asm_text,
  'block_reader_calls_eeprom_read': 'bl       |loc_0804092c|' in all_asm_text,
+ 'init_path_prepares_manager_before_transfer': 'bl       |sub_0803f1b8|' in all_asm_text,
 }
 eeprom_io_checks = {
  'write_path_present': 'loc_080407e8' in record_sources['eeprom_write'].lower(),
@@ -237,11 +240,11 @@ verified_findings = [
   'source_checks':nine_record_loop_checks,
   'confidence':'upstream static assembly evidence; caller roots and baseline identity remain to be verified'},
  {'area':'record-indexed runtime object construction','sites':['0x08015516','0x0801556A','0x08017160'],
-  'evidence':'The caller at 0x08015516 has a branch path that loads a record index from a table entry and calls Object_Construct6 at 0x0801556A. Object_Construct6 allocates 0x12C bytes, stores the supplied record index at object +0x114, resolves GameData record base +0x4F8 plus index*0x68, reads record +0x0C and stores it at object +0x118. This proves a record-indexed runtime object factory exists; it does not alone prove this is the unique initial player Actor constructor or establish every actor lifecycle path.',
+  'evidence':'The callback at 0x08015516 is referenced by entries in upstream dispatch tables 0x08049758 and 0x0804AC88; its branch path loads a record index from a table entry and calls Object_Construct6 at 0x0801556A. Object_Construct6 allocates 0x12C bytes, stores the supplied record index at object +0x114, resolves GameData record base +0x4F8 plus index*0x68, reads record +0x0C and stores it at object +0x118. This proves a record-indexed runtime object factory exists; it does not alone prove this is the unique initial player Actor constructor or establish every actor lifecycle path.',
   'source_checks':object_factory_checks,
   'confidence':'upstream Thumb assembly evidence; all three entry signatures are checked against the user baseline ROM; semantic identity remains provisional'},
  {'area':'EEPROM full-image transfer orchestration','sites':['0x0803D7BE','0x0803FB7C','0x0803FBBA','0x0803FC12','0x08040B24','0x0804092C'],
-  'evidence':'Irq_WriteEnable3 calls Irq_WriteMaster2. The writer selects the 0x40 descriptor, allocates a 0x2000-byte buffer, iterates in 8-byte increments and calls sub_08040868 for each block. The read-side loop calls sub_08040B5C, which retries block reads through sub_08040B24 and loc_0804092C. This establishes a full 8KB EEPROM image transfer path, not the three-slot record serializer or the logical ownership of bytes within the image.',
+  'evidence':'Irq_WriteEnable3 calls Irq_WriteMaster2. The writer selects the 0x40 descriptor, allocates a 0x2000-byte buffer, iterates in 8-byte increments and calls sub_08040868 for each block. The read-side loop calls sub_08040B5C, which retries block reads through sub_08040B24 and loc_0804092C. This establishes an 8KB EEPROM image transfer backend. Its caller first initializes a manager through sub_0803F1B8; this path is not proven to be the user-triggered save serializer, the three-slot record serializer, or the logical ownership of bytes within the image.',
   'source_checks':eeprom_transfer_checks,
   'confidence':'upstream Thumb assembly evidence; writer/reader entry signatures checked against the user baseline; high-level slot layout remains unknown'},
  {'area':'EEPROM block-level I/O','sites':['0x080407A0','0x080407E8','0x08040868','0x0804092C','0x087B797C'],
@@ -265,6 +268,7 @@ gates = [
  ('baseline_record_object_constructor_signatures', baseline_signature_checks.get('record_object_constructor_0x17160', False) and baseline_signature_checks.get('record_object_factory_callsite_0x15556', False), json.dumps({k:v for k,v in baseline_signature_checks.items() if k.startswith('record_object_')}, ensure_ascii=False)),
  ('record_indexed_object_factory_source', object_factory_verified, json.dumps(object_factory_checks, ensure_ascii=False)),
  ('eeprom_full_image_transfer_path', eeprom_transfer_verified, json.dumps(eeprom_transfer_checks, ensure_ascii=False)),
+ ('eeprom_transfer_is_user_save_serializer', False, 'The traced Irq_WriteEnable3 path initializes a manager through sub_0803F1B8 before transferring the 8KB EEPROM image; no user save action or three-slot payload serializer is proven.'),
  ('verified_baseline_identity', sha == expected, sha),
  ('verified_baseline_size', len(rom) == expected_size, str(len(rom))),
  ('upstream_disassembly_checkout', bool(files), str(len(files)) + ' source/document files scanned'),
