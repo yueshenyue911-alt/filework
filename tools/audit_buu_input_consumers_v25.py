@@ -48,7 +48,7 @@ for hit in loads:
         row={"address":f"0x{ins.address:08X}","mnemonic":m,"operands":ins.op_str}
         seq.append(row)
         def reg(op): return ins.reg_name(op.reg) if op.type==ARM_OP_REG else None
-        if m in ("ldr","ldrh","ldrb") and len(ops)>=2 and ops[0].type==ARM_OP_REG and ops[1].type==ARM_OP_MEM:
+        if m in ("ldr","ldrh","ldrb") and len(ops)>=2 and ops[0].type==ARM_OP_REG and ops[1].type==ARM_OP_MEM and ins.reg_name(ops[1].mem.base)!="pc":
             dest=reg(ops[0]); mem=ops[1].mem; br=ins.reg_name(mem.base) if mem.base else None
             bval=regs.get(br)
             if isinstance(bval,int) and bval in descriptor_addrs and mem.disp==descriptor_pointer_offsets.get(bval,0):
