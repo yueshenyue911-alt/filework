@@ -25,6 +25,8 @@ jobs:
           curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/baseline.zip
           unzip -o work/in/baseline.zip -d work/in/unpacked
           cp "$(find work/in/unpacked -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)" work/in/baseline.gba
+      - name: Install disassembler
+        run: python3 -m pip install --quiet capstone
       - name: Resolve class table and method entries
         run: python3 tools/audit_buu_player_object_vtable.py work/in/baseline.gba work/out/PLAYER_OBJECT_VTABLE.json
       - uses: actions/upload-artifact@v4
