@@ -20,8 +20,8 @@ jobs:
           mkdir -p work/in work/out
           curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/artifact.zip
           unzip -o work/in/artifact.zip -d work/in/unpacked
-          ROM="$(find work/in/unpacked -type f -name '*.gba' | head -n1)"
-          test -n "$ROM"
+          ROM="work/in/unpacked/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba"
+          test -f "$ROM"
           cp "$ROM" work/in/baseline.gba
           echo "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102  work/in/baseline.gba" | sha256sum -c -
           test "$(stat -c %s work/in/baseline.gba)" = 9437184
