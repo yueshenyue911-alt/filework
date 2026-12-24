@@ -1,0 +1,40 @@
+name: Build Broly playable-skin candidate v34
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/build_broly_playable_skin_v34.py"
+      - ".github/workflows/build-broly-playable-skin-v34.yml"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download pinned baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh run download 51368750169 -R "$REPO" -n baseline-buu-fury -D input || true
+          if [ ! -d input ]; then
+            gh api "/repos/$REPO/actions/artifacts/17678670723/zip" > baseline.zip
+            mkdir input
+            unzip -o baseline.zip -d input
+          fi
+          find input -type f -maxdepth 2 -print
+          cp input/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba baseline.gba
+      - name: Build and validate candidate
+        run: |
+          python tools/build_broly_playable_skin_v34.py baseline.gba out/Dragon_Ball_Z_Buus_Fury_Broly_playable_skin_v34.gba out/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: broly-playable-skin-v34
+          path: |
+            out/Dragon_Ball_Z_Buus_Fury_Broly_playable_skin_v34.gba
+            out/manifest.json
