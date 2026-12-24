@@ -1,0 +1,35 @@
+name: Audit Buu Fury player object vtable
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/audit-buu-player-object-vtable.yml"
+      - "tools/audit_buu_player_object_vtable.py"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download sixth-perfect baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/baseline.zip
+          unzip -o work/in/baseline.zip -d work/in/unpacked
+          cp "$(find work/in/unpacked -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)" work/in/baseline.gba
+      - name: Resolve class table and method entries
+        run: python3 tools/audit_buu_player_object_vtable.py work/in/baseline.gba work/out/PLAYER_OBJECT_VTABLE.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-player-object-vtable
+          path: work/out/
+          if-no-files-found: error
+          retention-days: 30
