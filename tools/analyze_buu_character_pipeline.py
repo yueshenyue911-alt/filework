@@ -111,6 +111,51 @@ runtime_refresh_checks = {
  'paired_refresh_routine': 'loc_0800edf8' in runtime_refresh_sources['resource_update_secondary'].lower() and 'loc_0801064c' in runtime_refresh_sources['resource_update_secondary'].lower(),
 }
 runtime_refresh_chain_verified = all(runtime_refresh_checks.values())
+record_sources = {
+ 'loader': source_map.get('asm/Stats_LoadRecord.s', ''),
+ 'loader_template_tail': source_map.get('asm/sub_0801341C.s', '') + source_map.get('asm/sub_0801342C.s', ''),
+ 'loop_042fc': source_map.get('asm/loc_080042FC.s', ''),
+ 'loop_04850': source_map.get('asm/sub_08004850.s', ''),
+ 'loop_048ec': source_map.get('asm/sub_080048EC.s', ''),
+ 'primary_refresh': source_map.get('asm/loc_0800EDF8.s', ''),
+ 'secondary_refresh': source_map.get('asm/loc_0801064C.s', ''),
+ 'paired_refresh': source_map.get('asm/loc_08010692.s', ''),
+ 'sprite_resource_setter': source_map.get('asm/loc_0801183E.s', ''),
+ 'eeprom_write': source_map.get('asm/sub_08040868.s', ''),
+ 'eeprom_read': source_map.get('asm/loc_0804092C.s', ''),
+ 'eeprom_read_protocol': source_map.get('asm/loc_08040950.s', ''),
+ 'eeprom_descriptor_select': source_map.get('asm/sub_080407A0.s', ''),
+}
+record_loader_checks = {
+ 'hp_ep_fields': '[r1, #2]' in record_sources['loader'].lower() and '[r1, #4]' in record_sources['loader'].lower(),
+ 'four_status_bytes': all(f'[r1, #{n}]' in record_sources['loader'].lower() for n in (6,7,8,9)),
+ 'template_selector_byte0': '[r1]' in record_sources['loader'].lower() and '0x32' in record_sources['loader'].lower(),
+ 'resource_descriptor_index': '[r1, #0xa]' in record_sources['loader_template_tail'].lower(),
+ 'skill_count_and_entries': '[r1, #0xb]' in record_sources['loader_template_tail'].lower() and '[r3, #0xc]' in record_sources['loader_template_tail'].lower(),
+}
+nine_record_loop_checks = {
+ '0x080042FC': 'cmp      r4, #9' in record_sources['loop_042fc'].lower() and 'stats_loadrecord' in record_sources['loop_042fc'].lower() and '0x68' in record_sources['loop_042fc'].lower(),
+ '0x08004850': 'cmp r5, #9' in record_sources['loop_04850'].lower() and 'stats_loadrecord' in record_sources['loop_04850'].lower() and '0x68' in record_sources['loop_04850'].lower(),
+ '0x080048EC': 'cmp r4, #9' in record_sources['loop_048ec'].lower() and 'stats_loadrecord' in record_sources['loop_048ec'].lower() and '0x68' in record_sources['loop_048ec'].lower(),
+}
+actor_resource_checks = {
+ 'primary_refresh_calls_resource_setter': 'loc_0801183e' in record_sources['primary_refresh'].lower(),
+ 'descriptor_size_field_used': '[r5, #2]' in record_sources['primary_refresh'].lower(),
+ 'setter_writes_actor_resource_id': 'strh     r1, [r0, #0xe]' in record_sources['sprite_resource_setter'].lower(),
+ 'setter_updates_resource_handle': 'strh     r0, [r4, #0xc]' in record_sources['sprite_resource_setter'].lower(),
+ 'paired_refresh_calls_primary': 'loc_0800edf8' in record_sources['paired_refresh'].lower(),
+ 'paired_refresh_calls_secondary': 'loc_0801064c' in record_sources['paired_refresh'].lower(),
+}
+eeprom_io_checks = {
+ 'write_path_present': 'loc_080407e8' in record_sources['eeprom_write'].lower(),
+ 'read_path_present': 'loc_080407e8' in record_sources['eeprom_read_protocol'].lower(),
+ 'block_count_guard': '[r0, #4]' in record_sources['eeprom_write'].lower() and '[r0, #4]' in record_sources['eeprom_read'].lower(),
+ 'descriptor_size_0x2000_documented': '0x2000' in source_map.get('docs/RAM_LEDGER.csv','').lower(),
+}
+record_loader_verified = all(record_loader_checks.values())
+nine_record_loaders_verified = all(nine_record_loop_checks.values())
+actor_resource_path_verified = all(actor_resource_checks.values())
+eeprom_block_io_verified = all(eeprom_io_checks.values())
 source_image_sha = '940ad5f01db4465b8877dfe739510cbf34f4ea3d390f3df13519808bc36f059e'
 verified_findings = [
  {'area':'post-menu active-character resource refresh','sites':['0x0800273A','0x0800EDF8','0x0801064C','0x08010692'],
@@ -123,6 +168,22 @@ verified_findings = [
  {'area':'Stats_LoadRecord template dispatch','sites':['0x0801339C','0x0801341C','0x0801342C'],
   'evidence':'Record byte +0 selects the template path: values below 0x32 use the default path; 0x32..0xC8 index the template table; values above 0xC8 select a special table entry. Virtual menu IDs must not be passed as template IDs.',
   'confidence':'static source evidence only; upstream reference ROM SHA differs from the user baseline'},
+ {'area':'record loader field mapping','sites':['0x0801339C','0x0801341C','0x0801342C'],
+  'evidence':'Stats_LoadRecord copies record +0x02/+0x04 into paired HP/EP runtime halfwords, +0x06..+0x09 into four runtime bytes; its continuation uses +0x00 for template dispatch, +0x0A for resource descriptor index, +0x0B for skill count and +0x0C onward for skill entries.',
+  'source_checks':record_loader_checks,
+  'confidence':'upstream static assembly evidence; exact full record schema and baseline byte identity remain incomplete'},
+ {'area':'player actor resource refresh','sites':['0x080027DE','0x0800EDF8','0x0801064C','0x08010692','0x0801183E'],
+  'evidence':'The menu return block refreshes both resource families. loc_0800EDF8 calls loc_0801183E, which writes actor resource ID at +0x0E and updates handle +0x0C. loc_08010692 pairs the primary and secondary refresh routines.',
+  'source_checks':actor_resource_checks,
+  'confidence':'upstream static assembly control-flow evidence; actor allocation and complete player template are not yet proven'},
+ {'area':'fixed nine-record loaders','sites':['0x080042FC','0x08004850','0x080048EC'],
+  'evidence':'All three loops call Stats_LoadRecord using stride 0x68 and terminate at index 9. Separate temporary record loads at 0x08021950 are not the main player roster.',
+  'source_checks':nine_record_loop_checks,
+  'confidence':'upstream static assembly evidence; caller roots and baseline identity remain to be verified'},
+ {'area':'EEPROM block-level I/O','sites':['0x080407A0','0x080407E8','0x08040868','0x0804092C','0x087B797C'],
+  'evidence':'The EEPROM descriptor at 0x087B797C encodes 0x2000 bytes, 0x0400 blocks and 14 address bits (8 bytes per block). sub_08040868 and loc_0804092C are block-level write/read paths, not high-level save-slot serializers.',
+  'source_checks':eeprom_io_checks,
+  'confidence':'upstream static assembly plus direct descriptor-byte inspection in the user baseline; high-level save layout not established'},
  {'area':'XP and level progression','sites':['0x080043D8','0x080135BC','0x080135D2','0x0801363E','0x08013678'],
   'evidence':'The upstream naming ledger identifies active-record XP award, level set/get, XP progress and level-up growth routines. XP award derives the active record from active index multiplied by 0x68.',
   'confidence':'static source evidence only; verify bytes against the baseline before patching'},
@@ -133,14 +194,18 @@ verified_findings = [
 gates = [
  ('baseline_character_anchor_signatures', baseline_character_anchor_signatures_verified, json.dumps(baseline_signature_checks, ensure_ascii=False)),
  ('upstream_post_menu_resource_refresh_chain', runtime_refresh_chain_verified, json.dumps(runtime_refresh_checks, ensure_ascii=False)),
+ ('player_actor_sprite_field_origin', actor_resource_path_verified, json.dumps(actor_resource_checks, ensure_ascii=False)),
+ ('native_nine_record_loaders', nine_record_loaders_verified, json.dumps(nine_record_loop_checks, ensure_ascii=False)),
+ ('record_loader_field_map', record_loader_verified, json.dumps(record_loader_checks, ensure_ascii=False)),
+ ('eeprom_low_level_block_io', eeprom_block_io_verified, json.dumps(eeprom_io_checks, ensure_ascii=False)),
  ('verified_baseline_identity', sha == expected, sha),
  ('verified_baseline_size', len(rom) == expected_size, str(len(rom))),
  ('upstream_disassembly_checkout', bool(files), str(len(files)) + ' source/document files scanned'),
  ('character_related_source_inventory', bool(rows), str(len(rows)) + ' source files matched lifecycle categories'),
  ('source_rom_matches_user_baseline', sha == source_image_sha, 'upstream reference SHA=' + source_image_sha + '; baseline SHA=' + sha),
- ('player_actor_sprite_field_origin', False, 'Need the proven player Actor creation path that writes runtime actor +0x0E.'),
- ('full_stats_load_record_caller_chain', False, 'Five call instructions are located, but complete root caller chain and baseline byte identity are not established.'),
- ('save_slot_serialization_roundtrip', False, 'Need high-level slot selection, serialization bounds, read/write chain and round-trip tests.'),
+ ('player_actor_creation_path', False, 'The menu-driven resource refresh path is identified, but the initial player Actor allocation/construction path remains unproven.'),
+ ('full_stats_load_record_caller_chain', False, 'Three fixed nine-record loader loops and two temporary-record loads are identified; complete root caller chain and byte identity for every site are not established.'),
+ ('save_slot_serialization_roundtrip', False, 'Only EEPROM block-level I/O is identified; high-level three-slot selection, serialization bounds and round-trip tests remain unknown.'),
  ('lossless_seven_boss_state_storage', False, 'No verified storage allocation and lossless per-Boss codec yet.'),
  ('original_party_switch_regression', False, 'Need executable tests proving every original party member still switches.'),
  ('seven_boss_complete_actor_templates', False, 'Sprite indices alone do not provide complete player templates, animations, palettes, skills or combat behavior.'),
@@ -192,6 +257,17 @@ md.extend([
  '- 随后调用 loc_0800EDF8 和 loc_0801064C 更新两组角色资源引用；loc_08010692 也对传入记录执行成对资源刷新。',
  '- 本轮源文件静态检查：' + json.dumps(runtime_refresh_checks, ensure_ascii=False),
  '- 这些是上游源码结构证据，不代表已在第六次完美版中逐字节验证。',
+])
+md.extend(['', '## 玩家资源刷新、九记录加载和 EEPROM 低层接口'])
+md.extend([
+ '- 玩家菜单返回后调用 loc_0800EDF8 和 loc_0801064C 更新两组资源；loc_0800EDF8 经 loc_0801183E 写对象 +0x0E 资源编号并更新 +0x0C 资源句柄。',
+ '- Stats_LoadRecord 的已识别字段包括记录 +0x00 模板选择、+0x02/+0x04 HP/EP、+0x06..+0x09 四个状态字节、+0x0A 资源描述索引、+0x0B 技能数量和 +0x0C 起技能条目。',
+ '- 三处固定九条记录加载循环分别位于 0x080042FC、0x08004850、0x080048EC，均按 0x68 步长调用 Stats_LoadRecord。',
+ '- EEPROM 描述符 0x087B797C：容量 0x2000 bytes、0x400 blocks、14-bit block addressing；即 1024 个 8-byte 块。sub_08040868 和 loc_0804092C 是块级写/读，不是高层三槽序列化器。',
+ '- 字段核对：' + json.dumps(record_loader_checks, ensure_ascii=False),
+ '- 九记录循环核对：' + json.dumps(nine_record_loop_checks, ensure_ascii=False),
+ '- 玩家资源刷新核对：' + json.dumps(actor_resource_checks, ensure_ascii=False),
+ '- EEPROM 低层 I/O 核对：' + json.dumps(eeprom_io_checks, ensure_ascii=False),
 ])
 md.extend(['', '## 已确认的角色数据加载证据'])
 md.extend([
