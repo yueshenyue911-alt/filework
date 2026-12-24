@@ -83,5 +83,5 @@ for g in gates:
     if not g["passed"]:
         lines.append("- [BLOCKED] " + g["name"] + " — " + g.get("detail", ""))
 lines.extend(["", "No ROM bytes were modified. The source reference image differs from the sixth-perfect baseline; source findings are leads only."])
-(out / "ACTOR_LIFECYCLE_V17.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-print("\\n".join(lines))
+(out / "ACTOR_LIFECYCLE_V17.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+print("\n".join(lines))
