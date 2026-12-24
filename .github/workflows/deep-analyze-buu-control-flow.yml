@@ -1,0 +1,120 @@
+name: Deep control-flow analysis of Buu Fury role hooks
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/deep-analyze-buu-control-flow.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  control-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original and seven-role ROMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "default.gba" --dir roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "7.gba" --dir roms
+      - name: Decode hook control flow, displaced code and data tables
+        run: |
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET
+          from capstone.arm import ARM_OP_IMM, ARM_OP_MEM
+          import struct, hashlib, json
+          base=Path("roms/default.gba").read_bytes()
+          mod=Path("roms/7.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          ROM=0x08000000
+          hooks=[("hook_A",0x2e83c,0x7bd120),("hook_B",0x2e957,0x7bd140),("hook_C",0x2ecea,0x7bd07a)]
+
+          def decode_cfg(buf, start, limit=500):
+              todo=[start]; seen=set(); insns={}
+              while todo and len(insns)<limit:
+                  pc=todo.pop()
+                  if pc in seen or pc<0 or pc+2>len(buf): continue
+                  seen.add(pc)
+                  for ins in md.disasm(buf[pc: min(len(buf),pc+8)], ROM+pc, count=1):
+                      off=ins.address-ROM
+                      insns[off]=ins
+                      nextpc=off+ins.size
+                      groups=set(ins.groups)
+                      if CS_GRP_CALL in groups:
+                          if ins.mnemonic in ("bl","blx") and ins.operands and ins.operands[0].type==ARM_OP_IMM:
+                              target=(ins.operands[0].imm-ROM)&~1
+                              if 0<=target<len(buf): todo.append(target)
+                          if nextpc<len(buf): todo.append(nextpc)
+                      elif CS_GRP_JUMP in groups:
+                          target=None
+                          if ins.operands and ins.operands[0].type==ARM_OP_IMM:
+                              target=(ins.operands[0].imm-ROM)&~1
+                          unconditional=ins.mnemonic in ("b","bx")
+                          if target is not None and 0<=target<len(buf): todo.append(target)
+                          if not unconditional and nextpc<len(buf): todo.append(nextpc)
+                      elif CS_GRP_RET in groups or ins.mnemonic in ("pop","bx") and "pc" in ins.op_str:
+                          pass
+                      else:
+                          if nextpc<len(buf): todo.append(nextpc)
+              return insns
+
+          out=[]
+          out += ["ROM SHA256 original="+hashlib.sha256(base).hexdigest(),
+                  "ROM SHA256 seven="+hashlib.sha256(mod).hexdigest(),
+                  "IMPORTANT: addresses are file offsets; runtime Thumb addresses are 0x08000000+offset."]
+          summary={"hooks":[]}
+          for name, old, new in hooks:
+              out.append(f"\\n=== {name}: original entry {old:#x}, replacement target {new:#x} ===")
+              for label,buf,start in [("ORIGINAL",base,old),("PATCH_TARGET",mod,new)]:
+                  cfg=decode_cfg(buf,start)
+                  out.append(f"-- {label}: reachable instruction count={len(cfg)} --")
+                  for off in sorted(cfg):
+                      ins=cfg[off]
+                      out.append(f"{off:06X} {ins.bytes.hex(' '):<12} {ins.mnemonic:<9} {ins.op_str}")
+              summary["hooks"].append({"name":name,"original_offset":hex(old),"patch_target":hex(new),
+                  "original_reachable":len(decode_cfg(base,old)),"patch_reachable":len(decode_cfg(mod,new))})
+
+          out.append("\\n=== ALL MODIFIED BYTE RANGES ===")
+          changes=[]; start=None
+          for i,(a,b) in enumerate(zip(base,mod)):
+              if a!=b and start is None: start=i
+              if a==b and start is not None:
+                  changes.append((start,i)); start=None
+          if start is not None: changes.append((start,len(base)))
+          for a,b in changes:
+              out.append(f"{a:06X}-{b-1:06X} len={b-a}")
+              out.append(" old: "+base[a:b].hex(" "))
+              out.append(" new: "+mod[a:b].hex(" "))
+
+          out.append("\\n=== POINTER TABLE COUNTS ===")
+          for target in [0x088e6d54,0x087bd061,0x087bd071,0x087bd095,0x087bd121,0x087bd141,0x087bd07b]:
+              refs=[]
+              for off in range(0,len(mod)-3,4):
+                  if struct.unpack_from("<I",mod,off)[0]==target: refs.append(off)
+              out.append(f"{target:08X}: {len(refs)} refs at "+", ".join(hex(x) for x in refs[:120]))
+
+          out.append("\\n=== NEW ANIMATION/DATA RECORDS: 16-BYTE VIEW ===")
+          ds,de=0x8e6d54,0x8e730c
+          for off in range(ds,de,16):
+              out.append(f"{off:06X}: "+mod[off:off+16].hex(" "))
+
+          Path("control-flow-report.txt").write_text("\\n".join(out)+"\\n")
+          Path("control-flow-summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - name: Upload control-flow report and ROMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbz-buu-fury-control-flow-analysis
+          path: |
+            control-flow-report.txt
+            control-flow-summary.json
+            roms/default.gba
+            roms/7.gba
+          if-no-files-found: error
+          retention-days: 14
