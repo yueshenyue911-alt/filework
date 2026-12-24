@@ -31,6 +31,8 @@ baseline_signatures = {
  'record_object_constructor_0x17160': (0x17160, '10b50c1c002805d1ff202d3026f024fa002818d0d649002206c00838011cff310131ca608a60d34b0a6103600a624c616823ca61d04a6343d2689a189f23db00d218127b8a6110bd'),
  'record_object_factory_callsite_0x15556': (0x15556, 'e16a081c096c4c304b005918890008188168002001f0f9fd28f097f9022840d0'),
  'record_object_factory_call_0x1556A': (0x1556A, '01f0f9fd'),
+ 'event_dispatch_callback_0x15516': (0x15516, 'f0b50e1c051c9f499e4849682c1c0f189e49ff34013483b00291062a47d02fdc211c30310191002a69d0012a68d0032a3bd10026331c4022381c029928f011ffe16a081c096c4c304b005918890008188168002001f0f9fd'),
+ 'record_object_vtable_literal_0x174D0': (0x174D0, '0c920408'),
  'active_record_xp_helper_0x043D8': (0x043D8, '08b5027868235a4310189f22d20080180ff094fa08bd'),
  'xp_reward_callback_0x033E0': (0x033E0, '1948406900f0f8ff08bd1749'),
  'xp_reward_callback_0x4F82C': (0x4F82C, '08b5816802484068b4f7d0fd08bd'),
@@ -206,6 +208,10 @@ xp_progression_checks = {
 }
 xp_progression_verified = all(xp_progression_checks.values())
 object_factory_checks = {
+ 'event_three_branch_calls_constructor': 'cmp      r2, #3' in record_sources['record_object_factory_caller'].lower() and 'bl       |object_construct6|' in record_sources['record_object_factory_caller'].lower(),
+ 'event_callback_loads_record_index_from_entry_plus_8': 'ldr      r1, [r0, #8]' in record_sources['record_object_factory_caller'].lower(),
+ 'object_vtable_pointer_0x4920c_present_in_baseline': baseline_signature_checks.get('record_object_vtable_literal_0x174D0', False),
+ 'callback_shared_by_two_class_dispatch_tables': '0x08049758,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', '') and '0x0804AC88,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
  'allocates_0x12c_byte_object': 'mov      r0, #0xff' in record_sources['record_object_constructor'].lower() and 'add      r0, #0x2d' in record_sources['record_object_constructor'].lower(),
  'stores_record_index_in_object': 'str      r4, [r1, #0x14]' in record_sources['record_object_constructor'].lower(),
  'resolves_record_by_0x68_stride': 'mov      r3, #0x68' in record_sources['record_object_constructor'].lower() and 'mul      r3, r4' in record_sources['record_object_constructor'].lower(),
@@ -272,6 +278,10 @@ verified_findings = [
   'evidence':'The EEPROM descriptor at 0x087B797C encodes 0x2000 bytes, 0x0400 blocks and 14 address bits (8 bytes per block). sub_08040868 and loc_0804092C are block-level write/read paths, not high-level save-slot serializers.',
   'source_checks':eeprom_io_checks,
   'confidence':'upstream static assembly plus direct descriptor-byte inspection in the user baseline; high-level save layout not established'},
+ {'area':'event-dispatched record-object construction','sites':['0x08015516','0x0801556A','0x08017160','0x080174D0'],
+  'evidence':'The callback at 0x08015516 is referenced at method offset +0x20 by two dispatch tables (0x08049758 and 0x0804AC88). It branches on event code r2; the r2==3 branch reads an indexed entry from a manager-owned table (entry field +8) and calls Object_Construct6. The constructor allocates 0x12C bytes, installs vtable pointer 0x0804920C, stores the supplied record index at object +0x114, computes GameData record base + index*0x68, reads record +0x0C and stores it at object +0x118. This proves a specific event-gated, record-indexed object creation path. It does not prove that this object is the player-controlled map Actor or that the callback is the only creation/rebuild route.',
+  'source_checks':object_factory_checks,
+  'confidence':'upstream dispatch-table and Thumb source evidence; callback, constructor and vtable literal bytes checked against the sixth-perfect baseline ROM'},
  {'area':'XP award and active-record progression chain','sites':['0x080033E4','0x08004F834','0x080043D8','0x08013914','0x08013924','0x08013A20','0x08013A24'],
   'evidence':'Two separate reward callbacks at 0x080033E4 and 0x0804F834 call Stats_AwardXpToActive. That helper reads GameData active-character byte [r0], computes active_record_base + index*0x68 + 0x4F8, then calls Stats_AwardXpIfAlive. The normal Stats_AwardXp path adds XP to runtime object +0x24, checks the level curve and invokes Stats_ApplyLevelUp. A special branch extracts two 4-bit record indices from the packed halfword at runtime object +0x02, awards XP to both records if alive, and calls Stats_FuseRecord. This is direct evidence that progression logic is record-indexed and that extending only the roster menu cannot create independent XP progression for virtual characters.',
   'source_checks':xp_progression_checks,
