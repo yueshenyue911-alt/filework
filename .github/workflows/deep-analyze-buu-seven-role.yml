@@ -1,0 +1,91 @@
+name: Deep analysis of Buu Fury seven-character patch
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/deep-analyze-buu-seven-role.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deep-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original and modified ROMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "default.gba" --dir roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "7.gba" --dir roms
+      - name: Disassemble all injected code and map data references
+        run: |
+          python3 -m pip install --quiet capstone
+          python3 - <<'PY'
+          from pathlib import Path
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import *
+          import struct, hashlib, json
+          base=Path("roms/default.gba").read_bytes()
+          mod=Path("roms/7.gba").read_bytes()
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          start,end=0x7bd060,0x7bddc6
+          out=[]
+          out.append("ROM SHA256 default="+hashlib.sha256(base).hexdigest())
+          out.append("ROM SHA256 seven="+hashlib.sha256(mod).hexdigest())
+          out.append("\\n=== PATCH REGION LINEAR THUMB DISASSEMBLY ===")
+          for ins in md.disasm(mod[start:end],0x08000000+start):
+              out.append(f"{ins.address:08X} [off {ins.address-0x08000000:06X}] {ins.bytes.hex(' '):<12} {ins.mnemonic:<9} {ins.op_str}")
+          out.append("\\n=== ORIGINAL ENTRY VENEERS / CALL SITES ===")
+          for off in [0x2e83c,0x2e957,0x2ecea]:
+              lo=max(0,off-0x20); hi=off+0x40
+              out.append(f"\\n-- file offset {off:#x} --")
+              for ins in md.disasm(mod[lo:hi],0x08000000+lo):
+                  out.append(f"{ins.address:08X} [off {ins.address-0x08000000:06X}] {ins.bytes.hex(' '):<12} {ins.mnemonic:<9} {ins.op_str}")
+          out.append("\\n=== NEW DATA REGION / POINTER REFERENCES ===")
+          data_start,data_end=0x8e6d54,0x8e730c
+          out.append("new data bytes="+str(data_end-data_start))
+          # Show data in 32-bit and 16-bit words, with any ROM pointers into the injected region.
+          for off in range(data_start,data_end,16):
+              chunk=mod[off:min(off+16,data_end)]
+              words=[]
+              for j in range(0,len(chunk)-3,4):
+                  v=struct.unpack_from("<I",chunk,j)[0]
+                  if 0x08000000 <= v < 0x09000000:
+                      words.append(f"+{j:02X}=ROMptr:{v:08X}(file {v-0x08000000:06X})")
+              out.append(f"{off:06X}: {chunk.hex(' ')} {' '.join(words)}")
+          # Find all literal words in ROM that point into the new code or data.
+          out.append("\\n=== ROM-WIDE POINTERS INTO INJECTED CODE/DATA ===")
+          targets=[]
+          ranges=[(0x08000000+start,0x08000000+end),(0x08000000+data_start,0x08000000+data_end)]
+          for off in range(0,len(mod)-3,4):
+              v=struct.unpack_from("<I",mod,off)[0]
+              if any(a <= v < b for a,b in ranges):
+                  targets.append((off,v))
+          for off,v in targets:
+              out.append(f"file {off:06X} -> {v:08X} (target file {v-0x08000000:06X})")
+          Path("deep-analysis.txt").write_text("\\n".join(out)+"\\n")
+          summary={
+            "default_sha256":hashlib.sha256(base).hexdigest(),
+            "seven_sha256":hashlib.sha256(mod).hexdigest(),
+            "patch_region":{"start":hex(start),"end":hex(end),"bytes":end-start},
+            "new_data_region":{"start":hex(data_start),"end":hex(data_end),"bytes":data_end-data_start},
+            "rom_pointer_count":len(targets),
+            "entry_veneers":[hex(x) for x in [0x2e83c,0x2e957,0x2ecea]]
+          }
+          Path("deep-analysis.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - name: Upload deep analysis and source ROMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbz-buu-fury-deep-analysis
+          path: |
+            deep-analysis.txt
+            deep-analysis.json
+            roms/default.gba
+            roms/7.gba
+          if-no-files-found: error
+          retention-days: 14
