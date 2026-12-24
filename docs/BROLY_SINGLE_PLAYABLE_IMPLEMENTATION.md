@@ -127,3 +127,17 @@ No slot has yet been proven to be the map movement/collision tick. The next usef
 The 36-entry JSON is the authoritative decoded target list. A correction is needed to avoid over-interpreting the earlier slot-32 note: slot 32's raw target is `0x0804F840`, whose first halfword is `0x4804` (a PC-relative literal load), not a self-describing function prologue. The earlier description that this entry "reads the active character record using stride 0x68" is not sufficiently established by the table dump alone and must be treated as an unresolved thunk/indirect accessor until its literal and branch destination are resolved. Likewise, slots 30–35 include several short or data-like entries; do not assign them actor lifecycle semantics from nearby code or address proximity.
 
 For the next implementation decision, the safe facts remain: the class table has 36 entries; slot 9 is a multi-case operation dispatcher; slot 11 has a persistence-related path candidate; slot 23 invokes the battle damage-object routine; and the factory's global pointer is unresolved. The active-character GameData record model (base `0x03001068`, stride `0x68`) is separately established, but no proof yet shows that a new Broly record can safely be attached to this class without changing every consumer.
+
+
+
+## 2026-12-24: slot-9 dispatcher branch trace (corrected interpretation)
+
+The complete adjacent assembly for `0x08010DDE` was followed into `asm/sub_08010E1A.s` and `asm/loc_08010F1A.s`. This narrows its role and retracts the earlier broad "lifecycle/operation interface" interpretation:
+
+- The dispatcher compares its second argument against `0x0A`; values above that enter `sub_08010E1A`.
+- Case `0x28` obtains object points/bounds via `Object_GetPoints`, compares the supplied rectangle/shape values, then calls `Battle_ComputeDamage` and dispatches through the object's virtual table. This is a combat hit/range operation, not actor construction or map movement.
+- Cases `0x0B` and `0x1A` branch to distinct shared-code offsets; their full semantics still need caller-side confirmation.
+- Cases `0`, `1`, and `2` branch to separate shared-code offsets. They are not yet safe to label as create/destroy/tick without tracing the call sites and shared-code targets.
+- The dispatcher uses a secondary object argument and reads its points/bounds; several branches return a boolean-like result through a shared epilogue.
+
+Consequently, slot 9 must not be patched as the Broly lifecycle hook. Doing so risks altering hit detection and battle damage. The next valid route is caller tracing for the constructor/factory and for the object vtable's actual map-scene owner, while independently resolving the slot-11 persistence callback and its caller contract.
