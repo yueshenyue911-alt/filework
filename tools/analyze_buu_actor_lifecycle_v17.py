@@ -17,7 +17,7 @@ calls = []
 for p in sorted(asm_root.glob("*.s")):
     data = p.read_text(encoding="utf-8", errors="replace")
     for n, line in enumerate(data.splitlines(), 1):
-        if re.search(r"\\bBL\\s+\\|Object_Construct8\\|", line, re.I):
+        if re.search(r"\bBL\s+\|Object_Construct8\|", line, re.I):
             calls.append({"file": str(p.relative_to(source_root)), "line": n, "instruction": line.strip()})
 
 def read(rel):
