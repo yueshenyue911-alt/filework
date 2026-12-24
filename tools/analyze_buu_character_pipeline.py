@@ -121,7 +121,7 @@ record_sources = {
  'secondary_refresh': source_map.get('asm/loc_0801064C.s', ''),
  'paired_refresh': source_map.get('asm/loc_08010692.s', ''),
  'sprite_resource_setter': source_map.get('asm/loc_0801183E.s', ''),
- 'eeprom_write': source_map.get('asm/sub_08040868.s', ''),
+ 'eeprom_write': source_map.get('asm/sub_08040868.s', '') + source_map.get('asm/sub_08040882.s', ''),
  'eeprom_read': source_map.get('asm/loc_0804092C.s', ''),
  'eeprom_read_protocol': source_map.get('asm/loc_08040950.s', ''),
  'eeprom_descriptor_select': source_map.get('asm/sub_080407A0.s', ''),
