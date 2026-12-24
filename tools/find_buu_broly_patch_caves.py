@@ -39,6 +39,9 @@ starts = [r[0] for r in runs]
 raw_refs = [[] for _ in runs]
 rel_refs = [[] for _ in runs]
 literal_refs = [[] for _ in runs]
+raw_targets = [[] for _ in runs]
+rel_targets = [[] for _ in runs]
+literal_targets = [[] for _ in runs]
 
 def run_for(address):
     k = bisect_right(starts, address) - 1
@@ -53,12 +56,14 @@ for off in range(0, len(rom) - 4, 2):
     k = run_for(value)
     if k >= 0:
         raw_refs[k].append(src)
+        raw_targets[k].append(value)
     # Relative pointer scan is limited to the known Thumb code region.
     if off < MAX_CODE_SCAN:
         dest = (src + value) & 0xFFFFFFFF
         k = run_for(dest)
         if k >= 0:
             rel_refs[k].append(src)
+            rel_targets[k].append(dest)
 
 # Thumb PC-relative literal loads that point into a candidate blank run.
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
@@ -75,6 +80,7 @@ for off in range(0, MAX_CODE_SCAN, 2):
                 k = run_for(value)
                 if k >= 0:
                     literal_refs[k].append(ins.address)
+                    literal_targets[k].append(value)
 
 candidates = []
 for i, (lo, hi, fill, size) in enumerate(runs):
@@ -88,6 +94,38 @@ for i, (lo, hi, fill, size) in enumerate(runs):
         })
 candidates.sort(key=lambda x: x["size"], reverse=True)
 
+# Split large blank runs around referenced targets. This avoids rejecting an
+# entire FF-filled region merely because it contains pointers to unrelated
+# empty-resource placeholders elsewhere in that same run.
+subgaps = []
+for i, (lo, hi, fill, size) in enumerate(runs):
+    if fill != 0xFF or size < 0x1000:
+        continue
+    targets = sorted(set(raw_targets[i] + rel_targets[i] + literal_targets[i]))
+    guarded = []
+    for target in targets:
+        a, z = max(lo, target - 8), min(hi, target + 64)
+        if guarded and a <= guarded[-1][1]:
+            guarded[-1] = (guarded[-1][0], max(guarded[-1][1], z))
+        else:
+            guarded.append((a, z))
+    cursor = lo
+    for a, z in guarded:
+        if a - cursor >= 0x100:
+            start = (cursor + 3) & ~3
+            end = a & ~3
+            if end - start >= 0x100:
+                subgaps.append({"start": hex(start), "end_exclusive": hex(end),
+                                "size": end - start, "parent_run": [hex(lo), hex(hi)]})
+        cursor = max(cursor, z)
+    if hi - cursor >= 0x100:
+        start = (cursor + 3) & ~3
+        end = hi & ~3
+        if end - start >= 0x100:
+            subgaps.append({"start": hex(start), "end_exclusive": hex(end),
+                            "size": end - start, "parent_run": [hex(lo), hex(hi)]})
+subgaps.sort(key=lambda x: x["size"], reverse=True)
+
 out_dir.mkdir(parents=True, exist_ok=True)
 result = {
     "status": "CANDIDATE_CAVES_ONLY_NOT_PROVEN_SAFE",
@@ -96,6 +134,8 @@ result = {
     "code_scan_bytes": MAX_CODE_SCAN,
     "blank_runs_at_least_32_bytes": len(runs),
     "unreferenced_candidates_at_least_64_bytes": len(candidates),
+    "large_ff_run_subgaps_after_reference_guards": len(subgaps),
+    "ff_subgaps": subgaps,
     "candidates": candidates,
     "limitations": [
         "No-reference scans cannot prove a blank run is unused by computed pointers or DMA.",
@@ -104,7 +144,10 @@ result = {
     ]
 }
 (out_dir / "BROLY_PATCH_CAVE_CANDIDATES.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-lines = ["# Sixth-perfect ROM candidate code caves", "", f"Baseline SHA-256: {sha}", f"Candidates: {len(candidates)}", ""]
+lines = ["# Sixth-perfect ROM candidate code caves", "", f"Baseline SHA-256: {sha}", f"Candidates: {len(candidates)}", f"Large FF subgaps after reference guards: {len(subgaps)}", "", "## Large FF subgaps (candidate ranges only)"]
+for g in subgaps[:100]:
+    lines.append(f"- {g['start']}–{g['end_exclusive']} ({g['size']} bytes)")
+lines += ["", "## Unreferenced blank runs"]
 for c in candidates[:200]:
     lines.append(f"- {c['start']}–{c['end_exclusive']} ({c['size']} bytes, fill {c['fill']})")
 lines += ["", "## Safety limits"] + ["- " + x for x in result["limitations"]]
