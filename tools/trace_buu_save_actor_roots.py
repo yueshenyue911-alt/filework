@@ -99,13 +99,16 @@ summary={
  "baseline_size":len(rom),
  "pinned_upstream_commit":"91d367a9b81de83c80dc8da35f13db6b54696c80",
  "assembly_files_scanned":len(asm_files),
- "baseline_actor_candidate_signatures":actor_candidate_byte_checks,\n "baseline_actor_candidate_signature_offsets":{k:hex(v[0]) for k,v in actor_candidate_signatures.items()},\n "eeprom_symbols":targets,
+ "baseline_actor_candidate_signatures":actor_candidate_byte_checks,
+ "baseline_actor_candidate_signature_offsets":{k:hex(v[0]) for k,v in actor_candidate_signatures.items()},
+ "eeprom_symbols":targets,
  "eeprom_direct_callers":save_callers,
  "save_related_assembly_references":save_refs,
  "player_actor_related_references":actor_refs,
  "dispatch_and_class_table_references":actor_tables,
  "naming_ledger_hits":ledger_hits,
- "actor_candidate_interpretation":"The checked constructors and 0x03001C34 setter are byte-identical to the pinned assembly at these baseline offsets. This confirms the candidate entry points exist in the sixth-perfect ROM; it does not prove they are the sole player map Actor factory or establish movement, collision, battle, death, and reconstruction ownership.",\n "limitations":[
+ "actor_candidate_interpretation":"The checked constructors and 0x03001C34 setter are byte-identical to the pinned assembly at these baseline offsets. This confirms the candidate entry points exist in the sixth-perfect ROM; it does not prove they are the sole player map Actor factory or establish movement, collision, battle, death, and reconstruction ownership.",
+ "limitations":[
   "A direct caller of the EEPROM image transfer routine is not automatically the user-facing three-slot serializer.",
   "Textual symbol cross-references do not prove ownership of a live player map Actor.",
   "The upstream disassembly ROM differs from the sixth-perfect baseline; only local byte signatures previously checked may be treated as baseline-confirmed.",
@@ -118,7 +121,11 @@ md=["# Focused save / player Actor cross-reference audit","",
     "- Baseline SHA-256: "+sha,
     "- Assembly files scanned: "+str(len(asm_files)),
     "",
-    "## Baseline actor-candidate byte signatures",\n    "- " + json.dumps(actor_candidate_byte_checks, ensure_ascii=False),\n    "- These signatures confirm candidate code exists in the sixth-perfect ROM, not complete player lifecycle ownership.",\n    "",\n    "## EEPROM transfer call sites"]
+    "## Baseline actor-candidate byte signatures",
+    "- " + json.dumps(actor_candidate_byte_checks, ensure_ascii=False),
+    "- These signatures confirm candidate code exists in the sixth-perfect ROM, not complete player lifecycle ownership.",
+    "",
+    "## EEPROM transfer call sites"]
 for key, value in save_callers.items():
     if isinstance(value,list):
         md += ["", "### "+key+" ("+str(len(value))+" direct call sites)"]
