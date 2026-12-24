@@ -19,12 +19,12 @@ check("baseline ROM size", len(rom) == 9437184, str(len(rom)))
 check("native menu allocation immediate", rom[0x2e848:0x2e84c] == bytes.fromhex("ff 20 79 30"), rom[0x2e848:0x2e84c].hex())
 check("native row loop scans nine records", rom[0x2e952:0x2e954] == bytes.fromhex("09 2c"), rom[0x2e952:0x2e954].hex())
 # Native row-spacing/count helper: count active bits over eight native records.
-expected_count_loop = bytes.fromhex("b4 10 1c 02 20 00 24 9f 21 00 00 e4 23 68 43 4b 18 9b 19 1b 78 31 01 07 db 0f db 18 18 29 08 db f4 bc 10 47 70")
+expected_count_loop = bytes.fromhex("10 b4 02 1c 00 20 9f 24 00 21 e4 00 68 23 4b 43 9b 18 1b 19 1b 78 01 31 db 07 db 0f 18 18 08 29 f4 db 10 bc 70 47")
 actual = rom[0x433e:0x4364]
 check("row-count helper is eight-slot scan", actual == expected_count_loop, f"actual={actual.hex()} expected={expected_count_loop.hex()}")
 # Layout arithmetic and per-row placement instructions.
-layout = rom[0x2e8a4:0x2e8c0]
-check("constructor derives row pitch from native available count", layout == bytes.fromhex("90 21 18 f0 d8 fa 00 90 30 28 01 dd 30 20 00 90 00 98 01 3f 78 43 40 10 70 21 0f 1a"), layout.hex())
+layout = rom[0x2e8a2:0x2e8c0]
+check("constructor derives row pitch from native available count", layout == bytes.fromhex("90 21 18 f0 d8 fa 00 90 30 28 01 dd 30 20 00 90 00 98 01 3f 78 43 40 10 70 21 0f 1a 01 98"), layout.hex())
 placement = rom[0x2e916:0x2e924]
 check("each native row receives computed Y and advances by pitch", placement == bytes.fromhex("6c 30 58 21 41 60 07 60 00 98 84 4b 3f 18"), placement.hex())
 # Object geometry: count at +0x114, array +0x118, 8-byte rows.
