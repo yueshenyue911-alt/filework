@@ -1,0 +1,89 @@
+name: Analyze Dragon Ball Z Buu's Fury ROMs
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/analyze-dbz-buu-fury.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compare-roms:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the two ROMs from release 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "default.gba" --dir roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "7.gba" --dir roms
+      - name: Compare ROM headers and changed regions
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, struct
+          base = pathlib.Path("roms/default.gba").read_bytes()
+          mod = pathlib.Path("roms/7.gba").read_bytes()
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def header(b):
+              return {
+                  "title": b[0xA0:0xAC].decode("ascii", "replace").rstrip("\\0"),
+                  "game_code": b[0xAC:0xB0].decode("ascii", "replace"),
+                  "maker_code": b[0xB0:0xB2].decode("ascii", "replace"),
+                  "fixed_value": hex(b[0xB2]),
+                  "header_checksum": hex(b[0xBD]),
+              }
+          n = min(len(base), len(mod))
+          ranges = []
+          start = None
+          for i in range(n):
+              diff = base[i] != mod[i]
+              if diff and start is None: start = i
+              if not diff and start is not None:
+                  if i-start >= 4: ranges.append([start, i-1, i-start])
+                  start = None
+          if start is not None and n-start >= 4: ranges.append([start, n-1, n-start])
+          # Merge nearby changed ranges separated by at most 16 unchanged bytes.
+          merged = []
+          for a,b,l in ranges:
+              if merged and a-merged[-1][1]-1 <= 16:
+                  merged[-1][1] = b
+                  merged[-1][2] = merged[-1][1]-merged[-1][0]+1
+              else: merged.append([a,b,l])
+          report = {
+              "base_file": "default.gba", "modified_file": "7.gba",
+              "sizes": {"default": len(base), "modified": len(mod)},
+              "sha256": {"default": sha(base), "modified": sha(mod)},
+              "headers": {"default": header(base), "modified": header(mod)},
+              "same_length": len(base)==len(mod),
+              "changed_byte_count": sum(1 for i in range(n) if base[i]!=mod[i]) + abs(len(base)-len(mod)),
+              "changed_regions": [{"start_hex":hex(a),"end_hex":hex(b),"length":l} for a,b,l in merged],
+              "changed_region_count": len(merged),
+              "note": "This is a binary diff inventory, not yet a semantic patch. No ROM bytes are modified."
+          }
+          pathlib.Path("rom-analysis.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          lines = [
+              "Dragon Ball Z: Buu's Fury ROM comparison",
+              f"default.gba: {len(base)} bytes SHA256 {sha(base)}",
+              f"7.gba:       {len(mod)} bytes SHA256 {sha(mod)}",
+              f"Default header: {header(base)}",
+              f"Modified header: {header(mod)}",
+              f"Changed bytes: {report['changed_byte_count']}",
+              f"Merged changed regions: {len(merged)}",
+              "",
+          ]
+          lines += [f"{i+1:04d}. {hex(a)}..{hex(b)} ({l} bytes)" for i,(a,b,l) in enumerate(merged)]
+          lines += ["", report["note"]]
+          pathlib.Path("rom-analysis.txt").write_text("\\n".join(lines)+"\\n", encoding="utf-8")
+          print("\\n".join(lines))
+          PY
+      - name: Upload comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbz-buu-fury-rom-analysis
+          path: |
+            rom-analysis.json
+            rom-analysis.txt
+          if-no-files-found: error
+          retention-days: 14
