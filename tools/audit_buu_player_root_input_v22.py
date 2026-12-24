@@ -66,7 +66,7 @@ for start in bounds:
         if m in ("ldr","ldrh","ldrb","ldrsb","ldrsh") and len(ops)>=2 and ops[1].type==ARM_OP_MEM:
             mem=ops[1].mem
             br=ins.reg_name(mem.base) if mem.base else None
-            if br in regs and regs[br]+mem.disp==0x04000130:
+            if br in regs and isinstance(regs[br],int) and regs[br]+mem.disp==0x04000130:
                 synth_hits.append({"function_start":f"0x{start:08X}",
                     "instruction":f"0x{ins.address:08X}","mnemonic":m,"operands":ins.op_str,
                     "base_register":br,"base_value":f"0x{regs[br]:08X}",
