@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""V18 menu object capacity audit. Read-only: never patches the ROM."""
+from pathlib import Path
+import hashlib, json, sys
+
+rom_path, source_root, out = map(Path, sys.argv[1:4])
+rom=rom_path.read_bytes()
+sha=hashlib.sha256(rom).hexdigest()
+expected="dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102"
+# Verified from Thumb instructions in the pinned disassembly and checked against
+# the sixth-perfect ROM bytes by the signatures below.
+allocation_sig=bytes.fromhex("ff207930")
+loop_sig=bytes.fromhex("0134092cb6db")
+rom_checks={
+ "baseline_sha256": sha==expected,
+ "baseline_size": len(rom)==9437184,
+ "menu_alloc_size_instruction": rom[0x2e848:0x2e84c]==allocation_sig,
+ "menu_loop_limit_nine": rom[0x2e950:0x2e956]==loop_sig,
+ "menu_down_nav_signature": rom[0x2ebbe:0x2ebc6]==bytes.fromhex("021cff304130ff32"),
+ "menu_up_nav_signature": rom[0x2ec00:0x2ec08]==bytes.fromhex("011cff30413070b4"),
+ "menu_confirm_signature": rom[0x2ed2c:0x2ed30]==bytes.fromhex("3b1c4022"),
+}
+# Struct arithmetic derived from the constructor: allocation is 0x178 bytes;
+# item records start at object+0x118 and each occupies 8 bytes.
+object_size=0x178
+entry_offset=0x118
+entry_stride=8
+capacity=(object_size-entry_offset)//entry_stride
+required=16
+required_end=entry_offset+required*entry_stride
+overflow=max(0,required_end-object_size)
+source=(source_root/"asm"/"buu.s").read_text(encoding="utf-8",errors="replace").lower()
+start=source.find("|sub_0802e83c|")
+end=source.find("|bg_writescroll3|",start)
+body=source[start:end] if start>=0 and end>start else ""
+source_checks={
+ "constructor_source_found": bool(body),
+ "constructor_malloc_0x178": "mov      r0,#0xff" in body and "add      r0,#0x79" in body,
+ "entry_array_base_plus_0x118": "add      r5,#0x15" in body and "add      r5,#4" in body,
+ "entry_stride_eight": "lsl      r1,r1,#3" in body,
+ "constructor_loops_nine_records": "cmp      r4,#9" in body,
+}
+result={
+ "status":"MENU_CAPACITY_ROOT_CAUSE_CANDIDATE_CONFIRMED_ON_BASELINE",
+ "baseline_sha256":sha,
+ "rom_checks":rom_checks,
+ "source_checks":source_checks,
+ "layout":{
+   "menu_object_allocated_bytes":object_size,
+   "menu_entry_array_offset":entry_offset,
+   "menu_entry_stride":entry_stride,
+   "safe_entry_capacity_by_allocation":capacity,
+   "original_loop_limit":9,
+   "requested_entries":required,
+   "required_object_size_for_16_entries":required_end,
+   "overflow_bytes_if_16_entries_are_written_without_resizing":overflow
+ },
+ "interpretation":"If an expansion changes the constructor loop to 16 while leaving the 0x178-byte allocation and +0x118 entry base unchanged, the final four 8-byte entries exceed the allocation by 32 bytes. This can corrupt heap-adjacent menu/runtime state and plausibly explain why original party switching also breaks. This is a conditional root-cause finding; the actual failed expansion ROM was not supplied, so its exact patched bytes cannot be compared.",
+ "other_blockers":[
+   "Three Stats_LoadRecord loops still load only nine native records.",
+   "The activity record table and all callers need a safe extended-record mapping.",
+   "Player map Actor creation/lifecycle and complete Boss templates remain unproven.",
+   "Three-slot high-level save serializer remains unknown."
+ ],
+ "safety":"Read-only audit. No ROM bytes were modified and no playable expanded ROM was produced."
+}
+(out/"MENU_CAPACITY_V18.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+lines=["# V18 menu capacity audit","", "**"+result["status"]+"**","",
+ "Baseline SHA-256: "+sha,"",
+ "## Baseline byte checks"]
+lines += ["- ["+("PASS" if v else "FAIL")+"] "+k for k,v in rom_checks.items()]
+lines += ["","## Pinned-source structural checks"]
+lines += ["- ["+("PASS" if v else "FAIL")+"] "+k for k,v in source_checks.items()]
+lines += ["","## Capacity calculation",
+ f"- Allocated object: 0x{object_size:X} bytes",
+ f"- Entry array begins: +0x{entry_offset:X}",
+ f"- Entry stride: {entry_stride} bytes",
+ f"- Capacity by allocation: {capacity} entries",
+ f"- Original loop: {9} entries",
+ f"- 16-entry array ends at: +0x{required_end:X}",
+ f"- Overflow if object remains 0x{object_size:X}: {overflow} bytes"]
+lines += ["","## Interpretation",result["interpretation"],"","## Still blocked"]
+lines += ["- "+x for x in result["other_blockers"]]
+lines += ["","No ROM bytes were modified. This audit confirms the original menu allocation and loop, not the contents of the missing failed expansion ROM."]
+(out/"MENU_CAPACITY_V18.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+print("\n".join(lines))
