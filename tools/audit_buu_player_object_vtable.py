@@ -2,6 +2,7 @@
 """Resolve the Broly-relevant player-object class table from sixth-perfect ROM."""
 from pathlib import Path
 import hashlib, json, struct, sys
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
 
 rom_path, out = map(Path, sys.argv[1:3])
 rom = rom_path.read_bytes()
@@ -27,14 +28,24 @@ if global_ptr != 0x03001C34:
     raise SystemExit(f"unexpected current-object global: {global_ptr:#x}")
 
 # The class table stores signed offsets relative to its own base; low bit is Thumb.
+md=Cs(CS_ARCH_ARM, CS_MODE_THUMB)
 methods=[]
 for i in range(24):
     raw=u32(class_table+i*4)
     signed=raw if raw<0x80000000 else raw-0x100000000
     address=(class_table+signed)|1
+    target_even=address&~1
+    window_start=max(BASE,target_even-0x10)
+    window_off=window_start-BASE
+    window=rom[window_off:window_off+0x30]
+    decoded=[]
+    for ins in md.disasm(window,window_start):
+        decoded.append({"address":hex(ins.address),"bytes":ins.bytes.hex(),
+                        "mnemonic":ins.mnemonic,"operands":ins.op_str})
     methods.append({"index":i,"raw":hex(raw),"signed_offset":signed,
-                    "thumb_target":hex(address),"target_even":hex(address&~1),
-                    "target_halfword":hex(u16(address&~1))})
+                    "thumb_target":hex(address),"target_even":hex(target_even),
+                    "target_halfword":hex(u16(target_even)),
+                    "disassembly_window":decoded})
 
 # Check the constructor's allocation, global registration, and initialization call.
 checks={
@@ -54,9 +65,9 @@ result={
  "checks":checks,
  "interpretation":[
   "The factory installs class table 0x0804E1B4 and registers the object at 0x03001C34.",
-  "Method slot 6 resolves into sub_08011050, whose first routine delegates to loc_0801155C; this is a strong update/tick candidate.",
-  "Method slot 23 resolves into sub_08010B42's object teardown path, which releases attached resources and calls Object_Destroy5.",
-  "The class table is a player-object candidate, but full map movement/collision, battle handoff, death/revive and reconstruction ownership still require call-chain validation."
+  "Method slot 6 resolves to 0x08011050; the entry begins with a wrapper that calls loc_0801155C. Its runtime semantic role is not yet proven.",
+  "Method slot 23 resolves to 0x08010BF2, inside the broader sub_08010B42 disassembly region. Do not classify it as the teardown entry without validating its exact instruction boundary and callers.",
+  "The class table is installed by the object factory, but the semantic roles of individual virtual slots and the full map movement/collision, battle handoff, death/revive and reconstruction ownership still require call-chain validation."
  ],
  "limitations":[
   "Relative class-table entries are decoded from the pinned sixth-perfect baseline; names are not inferred from address proximity alone.",
