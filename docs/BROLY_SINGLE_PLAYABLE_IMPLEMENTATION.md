@@ -71,3 +71,14 @@ The first vtable summary over-interpreted the semantic roles of slots 6 and 23. 
 - The teardown code that calls `Object_Destroy5` is a separate path in the same broader disassembly region; proximity in the source listing is not enough to equate it with slot 23.
 
 The audit script now emits Capstone instruction windows around every virtual slot and avoids claiming an unproven role for slot 6. This narrows the next work: trace the factory's `Record_SelectIndexed(15)` semantics, the vtable movement/collision callbacks, and the battle callback's object inputs before designing Broly's mapping.
+
+
+## 2026-12-24: clarify Record_SelectIndexed(15)
+
+The name `Record_SelectIndexed` was easy to misread as selecting party member 15. Its actual Thumb body shows otherwise: it reads the object field at `+0x58`, indexes a 4-byte dispatch table with `index * 4`, loads the selected descriptor/function entries, and writes the resolved pointers into object fields `+0x50` and `+0x4C`. The call with immediate 15 in `sub_080104F2` therefore selects an object sub-dispatch entry, not GameData party record 15.
+
+This is important: the `0x240` object and its `0x0804E1B4` class table are a generic scene/object framework path whose callback dispatch must be mapped before it can be asserted as the sole controllable player Actor. It does not prove the Broly party record or player identity.
+
+Exact virtual-slot evidence now available:
+- Slot 6: `0x08011050` delegates to `loc_0801155C`, which returns 2 only when its second argument is 15, otherwise 0. This looks like a type/dispatch predicate; its caller contract still needs confirmation.
+- Slot 23: `0x08010BF2` is a real Thumb entry and invokes `Battle_SpawnDamageObject` at `0x08010BF8`, making it a battle-interaction callback candidate.
