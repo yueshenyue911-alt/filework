@@ -22,11 +22,6 @@ if rom[0x104F2:0x104F2+len(factory_sig)] != factory_sig:
 class_table=u32(0x08010580)
 if class_table != 0x0804E1B4:
     raise SystemExit(f"unexpected class table: {class_table:#x}")
-# Setter's literal at 0x08010B6C is current map/player object global.
-global_ptr=u32(0x08010B6C)
-if global_ptr != 0x03001C34:
-    raise SystemExit(f"unexpected current-object global: {global_ptr:#x}")
-
 # The class table stores signed offsets relative to its own base; low bit is Thumb.
 md=Cs(CS_ARCH_ARM, CS_MODE_THUMB)
 methods=[]
@@ -47,11 +42,11 @@ for i in range(36):
                     "target_halfword":hex(u16(target_even)),
                     "disassembly_window":decoded})
 
-# Check the constructor's allocation, global registration, and initialization call.
+# Check the constructor's allocation, class table, and initialization call.
 checks={
  "factory_allocates_0x240": rom[0x104FE:0x10502].hex()=="09208001",
  "class_table_literal": class_table==0x0804E1B4,
- "global_player_object_pointer": global_ptr==0x03001C34,
+ "global_player_object_pointer": None,
  "factory_calls_record_select_indexed_15": rom[0x1053C:0x1053E].hex()=="0f21",
 }
 result={
@@ -60,7 +55,7 @@ result={
  "factory":"0x080104F2",
  "factory_signature_verified":True,
  "class_table":hex(class_table),
- "current_object_global":hex(global_ptr),
+ "current_object_global":"UNRESOLVED",
  "methods":methods,
  "checks":checks,
  "interpretation":[
