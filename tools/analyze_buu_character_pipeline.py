@@ -104,6 +104,24 @@ bosses = [
  {'name':'达普拉','sprite_index':63,'sprite_struct_rom':'0x06AB24C'},
  {'name':'超级邪念波','sprite_index':144,'sprite_struct_rom':'0x06AF0BC'},
 ]
+requested_bosses = [
+ {'id':29,'name':'布罗利'}, {'id':33,'name':'邪恶布欧'}, {'id':34,'name':'魔人布欧'},
+ {'id':38,'name':'小布欧'}, {'id':39,'name':'布欧茧'}, {'id':40,'name':'超级布欧（形态一）'},
+ {'id':41,'name':'超级布欧（形态二）'}, {'id':42,'name':'吸收悟天克斯的超级布欧'},
+ {'id':43,'name':'吸收悟饭的超级布欧（形态一）'}, {'id':44,'name':'吸收悟饭的超级布欧（形态二）'},
+ {'id':64,'name':'达布拉'}, {'id':137,'name':'邪念波'}, {'id':140,'name':'邪念波背面形态'},
+ {'id':145,'name':'超级邪念波'}, {'id':173,'name':'紫色蜥蜴蛮兵（形态一）'},
+ {'id':174,'name':'紫色蜥蜴蛮兵（形态二）'}, {'id':225,'name':'普伊'}, {'id':243,'name':'斯波波维奇'},
+ {'id':291,'name':'亚康'}, {'id':294,'name':'亚木'},
+]
+requested_allies = [
+ '孙悟空','孙悟饭','孙悟天','特兰克斯','贝吉塔','悟天克斯','贝吉特','悟吉塔',
+ '短笛','克林','人造人18号','天津饭','饺子','雅木茶','排骨饭','乌布','撒旦先生','维黛儿',
+ '大特兰克斯／少年特兰克斯其他形态','琪琪','牛魔王','布尔玛','布里夫博士','布里夫夫人',
+ '玛伦','乌龙','普尔','龟仙人','亚奇洛贝','猫仙人','波波先生','丹迪','北界王','巴布鲁斯',
+ '格雷','阎王','阎王助手','巴巴','大界王','西界王','界王神','基比特','杰比特神',
+ '天下第一武道会主持人','艾丽莎','夏普纳',
+]
 source_map = {str(p.relative_to(source_root)): data for p, data in files}
 runtime_refresh_sources = {
  'menu_return_handler': source_map.get('asm/sub_0800273A.s', ''),
@@ -224,7 +242,7 @@ status = 'ANALYSIS_COMPLETE_BUILD_BLOCKED' if any(not x[1] for x in gates) else 
 matrix = {
  'status': status, 'baseline_sha256': sha, 'upstream_reference_image_sha256': source_image_sha,
  'upstream_reference_matches_baseline': sha == source_image_sha,
- 'anchors': anchors, 'bosses': bosses, 'verified_source_findings': verified_findings,
+ 'anchors': anchors, 'bosses': bosses, 'requested_bosses': requested_bosses, 'requested_allies': requested_allies, 'verified_source_findings': verified_findings,
  'source_files_scanned': len(files), 'matched_files': rows,
  'gates': [{'name': n, 'passed': ok, 'detail': d} for n, ok, d in gates]
 }
@@ -247,6 +265,17 @@ md = [
 md.extend('- ' + k for k in patterns)
 md.extend(['', '## 基准地址与结构锚点'])
 md.extend('- ' + k + '：' + str(v) for k, v in anchors.items())
+md.extend(['', '## 用户最终要求的完整角色范围'])
+md.append('### 全部 20 个 Boss（以下 ID 是游戏角色/资源表编号，不是菜单记录编号）')
+for b in requested_bosses:
+    md.append('- ID ' + str(b['id']) + '：' + b['name'])
+md.append('### 全部主角团、家人、伙伴和重要 NPC')
+md.extend('- ' + name for name in requested_allies)
+md.extend([
+ '- 用户确认排除名单为空；所有这些角色都要求可在存档点切换、地图正常行走、参战、攻击、受伤和释放技能。',
+ '- 每个角色均须有独立等级、属性、HP/EP、EXP、装备和技能状态；保留第六次完美版已有瞬移、100%掉落、存档位选择及经验/装备等级功能。',
+ '- 目前只有下方七个 Boss 图像索引得到既有资源提取结果支持；其余 Boss 和 NPC 的完整玩家资源/动画/模板仍未逐一确认。',
+])
 md.extend(['', '## 七个 Boss 图像资源索引（不是角色记录编号）'])
 for b in bosses:
     line = '- ' + b['name'] + '：sprite index ' + str(b['sprite_index']) + '，结构地址 ' + b['sprite_struct_rom']
