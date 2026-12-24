@@ -22,6 +22,7 @@ failures = []
 for idx, name in BOSSES:
     anims = [r for r in rows if int(r["character"]) == idx]
     frames = sum(int(r["frames"]) for r in anims)
+    directional_frames = sum(int(r["frames"]) * int(r["directions"]) for r in anims)
     directions = sorted({int(r["directions"]) for r in anims})
     entry = {
         "game_character_index": idx,
@@ -30,10 +31,12 @@ for idx, name in BOSSES:
         "structure_rom_offset": anims[0]["structure"] if anims else None,
         "animation_count": len(anims),
         "total_frames": frames,
+        "total_directional_frame_cells": directional_frames,
         "direction_counts": directions,
         "animations": [
             {"animation": int(r["animation"]), "frames": int(r["frames"]),
-             "pointer": r["animation_pointer"], "png": r["png"]}
+             "directions": int(r["directions"]), "pointer": r["animation_pointer"],
+             "png": r["png"]}
             for r in anims
         ],
     }
@@ -43,20 +46,24 @@ for idx, name in BOSSES:
     elif directions != [4]:
         failures.append(f"{idx} {name}: unexpected direction counts {directions}")
 
+total_animations = sum(x["animation_count"] for x in result)
+total_frames = sum(x["total_frames"] for x in result)
+total_directional = sum(x["total_directional_frame_cells"] for x in result)
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps({
     "status": "PASS" if not failures else "BLOCKED",
     "source_csv": str(CSV),
     "boss_count": len(BOSSES),
     "bosses_with_animation_data": sum(bool(x["animation_count"]) for x in result),
-    "total_animation_records": sum(x["animation_count"] for x in result),
-    "total_directional_frames": sum(x["total_frames"] for x in result),
+    "total_animation_records": total_animations,
+    "total_animation_frames": total_frames,
+    "total_directional_frame_cells": total_directional,
     "failures": failures,
     "entries": result,
 }, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Boss sprite coverage: {len(BOSSES)-len(failures)}/{len(BOSSES)}; "
-      f"animation records={sum(x['animation_count'] for x in result)}; "
-      f"directional frames={sum(x['total_frames'] for x in result)}")
+      f"animation records={total_animations}; frames={total_frames}; "
+      f"directional frame cells={total_directional}")
 if failures:
     print("\n".join(failures), file=sys.stderr)
     raise SystemExit(2)
