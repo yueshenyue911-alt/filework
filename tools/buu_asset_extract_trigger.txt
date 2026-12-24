@@ -1,0 +1,1 @@
+Trigger for the reproducible extraction of Buu's Fury character animations from the verified sixth-perfect baseline ROM.
