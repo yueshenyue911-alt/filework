@@ -141,3 +141,17 @@ The complete adjacent assembly for `0x08010DDE` was followed into `asm/sub_08010
 - The dispatcher uses a secondary object argument and reads its points/bounds; several branches return a boolean-like result through a shared epilogue.
 
 Consequently, slot 9 must not be patched as the Broly lifecycle hook. Doing so risks altering hit detection and battle damage. The next valid route is caller tracing for the constructor/factory and for the object vtable's actual map-scene owner, while independently resolving the slot-11 persistence callback and its caller contract.
+
+
+## 2026-12-24: slot-11 exact-entry correction
+
+The missing assembly for slot 11 was located: `0x08010974` is an entry inside `asm/sub_080108E8.s`, immediately after the preceding function's return. Its own body is short and does **not** contain the EEPROM transfer path:
+
+- It saves `this` in r4 and branches on the second argument.
+- With second argument zero, it follows `this + 0x200`, then `+0x2C`, resolves a nested descriptor at `+4`, invokes a virtual method at descriptor-vtable offset `+0x0C`, and calls `loc_0800ED18`.
+- With a nonzero second argument, it indexes a pointer table using `arg * 4`, resolves the entry through a PC-relative table base, and also calls `loc_0800ED18`.
+- Both paths return directly. There is no EEPROM API call in this function.
+
+The earlier slot-11 statement that its zero-argument path was the 0x7C-byte EEPROM serializer was a function-boundary mix-up and is retracted. The 0x7C-byte stack buffer and `loc_08004098` call belong to the preceding function beginning at `0x080108E8`, not slot 11. That preceding function calculates bounds/level-related values and calls `loc_08004098`; its save/persistence meaning is not established by that call alone.
+
+Updated interpretation: slot 11 is a descriptor/resource callback, not a proven per-character save serializer. Save ownership remains unresolved and must be traced separately through actual save-menu/slot callers.
