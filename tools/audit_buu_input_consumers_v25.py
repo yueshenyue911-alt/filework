@@ -14,12 +14,7 @@ def u32(a): return struct.unpack_from("<I",rom,a-base)[0]
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
 
 # Descriptor roots are addresses of 4-word tables whose first word is g_KeyState.
-descriptor_addrs=[0x087B5B80,0x086B801C,0x086B8284,0x086B82DC,0x086B87FC,
-                  0x087591B8,0x0875930C,0x08732360,0x08732374,0x087325F8]
-descriptor_values={}
-for a in descriptor_addrs:
-    if base<=a<base+len(rom)-16:
-        descriptor_values[f"0x{a:08X}"]=[f"0x{u32(a+i*4):08X}" for i in range(4)]
+descriptor_pointer_offsets={0x087B5B80:8,0x086B801C:0,0x086B8284:0,0x086B82DC:0,0x086B87FC:0,\n                  0x087591B8:0,0x0875930C:0,0x08732360:0,0x08732374:0,0x087325F8:0}\ndescriptor_addrs=[]\ndescriptor_values={}\nfor a,pointer_offset in descriptor_pointer_offsets.items():\n    if base<=a+pointer_offset<base+len(rom)-16 and u32(a+pointer_offset)==0x03003300:\n        descriptor_addrs.append(a)\n        descriptor_values[f"0x{a:08X}"]={"key_state_pointer_offset":f"+0x{pointer_offset:X}","words":[f"0x{u32(a+i*4):08X}" for i in range(4)]}
 
 # Find PC-relative loads of a descriptor pointer.
 loads=[]
@@ -49,7 +44,7 @@ for hit in loads:
         if m in ("ldr","ldrh","ldrb") and len(ops)>=2 and ops[0].type==ARM_OP_REG and ops[1].type==ARM_OP_MEM:
             dest=reg(ops[0]); mem=ops[1].mem; br=ins.reg_name(mem.base) if mem.base else None
             bval=regs.get(br)
-            if isinstance(bval,int) and bval in descriptor_addrs and mem.disp==0:
+            if isinstance(bval,int) and bval in descriptor_addrs and mem.disp==descriptor_pointer_offsets.get(bval,0):
                 regs[dest]=0x03003300
             elif isinstance(bval,int) and bval==0x03003300 and m=="ldrh":
                 reads.append({"instruction":f"0x{ins.address:08X}","field_offset":mem.disp,
