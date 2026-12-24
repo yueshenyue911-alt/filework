@@ -27,9 +27,9 @@ layout = rom[0x2e8a2:0x2e8c0]
 check("constructor derives row pitch from native available count", layout == bytes.fromhex("90 21 18 f0 d8 fa 00 90 30 28 01 dd 30 20 00 90 00 98 01 3f 78 43 40 10 70 21 0f 1a 01 98"), layout.hex())
 placement = rom[0x2e916:0x2e924]
 check("each native row receives computed Y and advances by pitch", placement == bytes.fromhex("6c 30 58 21 41 60 07 60 00 98 84 4b 3f 18"), placement.hex())
-# Object geometry: count at +0x114, array +0x118, 8-byte rows.
-capacity = (0x178 - 0x118) // 8
-check("native item array has only twelve entries", capacity == 12, f"object=0x178 array=0x118 stride=8 capacity={capacity}")
+# Object geometry: count at +0x114, array +0x118, 8-byte rows; selected index is at +0x160.
+capacity = (0x160 - 0x118) // 8
+check("native item array ends at selected-index field", capacity == 9, f"object=0x178 array=0x118 selected=0x160 stride=8 capacity={capacity}")
 report = [
 "# Buu Fury Boss roster spacing / navigation audit",
 "",
@@ -46,7 +46,7 @@ f"- Baseline SHA-256: `{sha}`",
 "## Required repair design",
 "",
 "1. Keep the native row pitch and viewport calculations tied to the number of rows actually visible, not the number of native save records.",
-"2. Implement a bounded visible window (for example, eight visible rows) with a scroll offset over the full roster; do not try to render sixteen rows into the original 8-row vertical area.",
+"2. Keep the nine-entry inline window intact and implement a scroll offset over the full logical roster; do not overwrite the selected-index field at +0x160 or try to render sixteen rows into the original eight-row vertical area.",
 "3. Allocate storage for all roster entries separately from the visible display objects. Preserve each visible row's own label object and map its stable virtual ID to the real backing record and Boss sidecar index.",
 "4. Route Up/Down, selection highlight, A-confirm and B-cancel through the same virtual-row-to-record mapping. Do not feed virtual IDs to native record-index readers.",
 "5. Preserve the native constructor's original register/stack contract and re-run all overwritten instructions exactly once. Add regression tests proving ordinary native party switching still works.",
