@@ -1,0 +1,50 @@
+name: Buu Fury player vtable and input V20 audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/audit-buu-player-input-vtable-v20.yml"
+      - "tools/audit_buu_player_input_vtable_v20.py"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  audit-vtable-input:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify sixth-perfect baseline
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer \${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" \
+            -o work/in/baseline.zip
+          unzip -q work/in/baseline.zip -d work/in/unpacked
+          cp work/in/unpacked/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba work/in/baseline.gba
+          echo "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102  work/in/baseline.gba" | sha256sum -c -
+      - name: Fetch pinned disassembly metadata
+        run: |
+          set -euo pipefail
+          git init work/source
+          git -C work/source remote add origin https://github.com/siruiusamory-cmyk/buusfury-disasm.git
+          git -C work/source fetch --depth 1 origin 91d367a9b81de83c80dc8da35f13db6b54696c80
+          git -C work/source checkout --detach FETCH_HEAD
+      - name: Install Capstone
+        run: python3 -m pip install --quiet capstone
+      - name: Decode baseline vtable and scan I/O literal references
+        run: python3 tools/audit_buu_player_input_vtable_v20.py work/in/baseline.gba work/source work/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-player-input-vtable-v20
+          path: work/out/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish audit summary
+        run: cat work/out/PLAYER_INPUT_VTABLE_V20.md >> "$GITHUB_STEP_SUMMARY"
