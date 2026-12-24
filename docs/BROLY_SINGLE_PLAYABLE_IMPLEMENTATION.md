@@ -60,3 +60,14 @@ and resolves the object factory's class table from baseline bytes:
 This is materially stronger evidence for the live map-object class than the previously inspected generic constructors. It still does not prove that this is the only player Actor constructor, nor does it close movement/collision, battle handoff, death/revive/reconstruction, or persistent save ownership. The class-table report is static evidence only and is not a playable patch.
 
 The native selector remains a separate constraint: its constructor loops over exactly nine backend records and builds menu items from those records. The menu item stores a backend record index, so an additional Broly row cannot safely be represented by writing sprite ID 31 or a sentinel into the active-record byte. A correct patch needs a logical Broly identity mapped to an independently owned runtime/save record, with every consumer of the active-record index audited.
+
+
+## 2026-12-24: exact virtual-entry disassembly correction
+
+The first vtable summary over-interpreted the semantic roles of slots 6 and 23. A follow-up Capstone disassembly, run against the pinned sixth-perfect ROM, corrected that:
+
+- Slot 6 enters at `0x08011050`, whose short wrapper calls `loc_0801155C`; this alone does not prove it is the map update/tick callback.
+- Slot 23 enters exactly at `0x08010BF2` (Thumb instruction `PUSH {r3,r4,r5,r6,r7,lr}`) and calls `Battle_SpawnDamageObject` at `0x08010BF8`. This is a battle-interaction callback candidate, not the teardown entry.
+- The teardown code that calls `Object_Destroy5` is a separate path in the same broader disassembly region; proximity in the source listing is not enough to equate it with slot 23.
+
+The audit script now emits Capstone instruction windows around every virtual slot and avoids claiming an unproven role for slot 6. This narrows the next work: trace the factory's `Record_SelectIndexed(15)` semantics, the vtable movement/collision callbacks, and the battle callback's object inputs before designing Broly's mapping.
