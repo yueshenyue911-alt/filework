@@ -35,7 +35,7 @@ for off in range(0,code_end-base-4,2):
         val=u32(lit)
         if val in descriptor_addrs:
             loads.append({"instruction":f"0x{addr:08X}","literal":f"0x{lit:08X}",
-                          "descriptor":f"0x{val:08X}","dest":ins.reg_name(ins.operands[0].reg)}")
+                          "descriptor":f"0x{val:08X}","dest":ins.reg_name(ins.operands[0].reg)})
 
 # Decode each descriptor-reference site and track the common LDR [descriptor] -> g_KeyState -> LDRH +offset pattern.
 consumers=[]
