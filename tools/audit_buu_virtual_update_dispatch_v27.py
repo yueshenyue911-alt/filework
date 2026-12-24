@@ -3,7 +3,7 @@
 from pathlib import Path
 import bisect,csv,hashlib,json,struct,sys
 from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
-from capstone.arm import ARM_INS_LDR,ARM_INS_BLX,ARM_INS_MOV,ARM_INS_ADDS,ARM_INS_ADD,ARM_OP_MEM,ARM_OP_REG,ARM_OP_IMM
+from capstone.arm import ARM_INS_LDR,ARM_INS_BLX,ARM_OP_MEM,ARM_OP_REG
 rom_path,source_root,out=map(Path,sys.argv[1:4])
 rom=rom_path.read_bytes()
 expected="dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102"
