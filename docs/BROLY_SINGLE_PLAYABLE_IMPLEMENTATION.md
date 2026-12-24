@@ -120,3 +120,10 @@ The complete 36-entry disassembly shows several further roles that should guide 
 - Slot 26–28 and 34 are thin wrappers around object fields at `+0x238` / `+0x228` and generic resource/property routines; they look like accessors or property operations rather than actor movement.
 
 No slot has yet been proven to be the map movement/collision tick. The next useful trace is to resolve slot 9's operation cases and slot 11's serialization contract, then connect both to callers that pass the active GameData record index.
+
+
+## 2026-12-24: audit-table target address caveat
+
+The 36-entry JSON is the authoritative decoded target list. A correction is needed to avoid over-interpreting the earlier slot-32 note: slot 32's raw target is `0x0804F840`, whose first halfword is `0x4804` (a PC-relative literal load), not a self-describing function prologue. The earlier description that this entry "reads the active character record using stride 0x68" is not sufficiently established by the table dump alone and must be treated as an unresolved thunk/indirect accessor until its literal and branch destination are resolved. Likewise, slots 30–35 include several short or data-like entries; do not assign them actor lifecycle semantics from nearby code or address proximity.
+
+For the next implementation decision, the safe facts remain: the class table has 36 entries; slot 9 is a multi-case operation dispatcher; slot 11 has a persistence-related path candidate; slot 23 invokes the battle damage-object routine; and the factory's global pointer is unresolved. The active-character GameData record model (base `0x03001068`, stride `0x68`) is separately established, but no proof yet shows that a new Broly record can safely be attached to this class without changing every consumer.
