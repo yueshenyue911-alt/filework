@@ -23,8 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work/in work/out
-          curl -fL -H "Authorization: Bearer \${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" \
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" \
             -o work/in/baseline.zip
           unzip -q work/in/baseline.zip -d work/in/unpacked
           cp work/in/unpacked/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba work/in/baseline.gba
