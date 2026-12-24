@@ -29,29 +29,22 @@ jobs:
           base = Path("roms/default.gba").read_bytes()
           b = bytearray(src)
 
-          # Verified layout:
-          # menu rows begin at +0x118, 16 rows * 8 bytes end at +0x198.
-          # The old selected-index field was at +0x160 (after 9 rows).
-          # The original menu object was 0x178; the candidate had 0x198,
-          # which fits rows only. Reserve the old 0x18-byte tail after
-          # moving selected-index to +0x198: total object size 0x1B0.
+          # 16 menu rows occupy +0x118..+0x197. Move the selected-index
+          # field after them and preserve the original 0x18-byte object tail.
           assert len(src) == 9437184 and len(base) == len(src)
           assert src[0x2e84a:0x2e84c] == bytes.fromhex("99 30")
           assert src[0x7bda7c:0x7bda80] == bytes.fromhex("0b 20 40 01")
           assert src[0x7bdb58:0x7bdb5a] == bytes.fromhex("0b b0")
-          assert src[0x7bddc6:0x7bddc6+12] == b"\\xff"*12
+          assert src[0x7bddc6:0x7bddc6+12] == bytes([255])*12
 
-          # 1) Allocate 0x1B0 instead of 0x198.
+          # Allocate 0x1B0 instead of 0x198.
           b[0x2e84a:0x2e84c] = bytes.fromhex("b1 30")
 
-          # 2) Read the selected index after the 16-row array, at +0x198.
-          #    0x66 << 2 = 0x198; same two-instruction footprint.
+          # 0x66 << 2 = 0x198: selected-index now follows the 16-row array.
           b[0x7bda7c:0x7bda80] = bytes.fromhex("66 20 80 00")
 
-          # 3) After appending the seven virtual rows, initialize the new
-          #    selected-index field at menu+0x198, then execute the original
-          #    stack epilogue and return.
-          #    Replace the old "add sp,#0x2c" with a branch to a free code cave.
+          # Initialize menu+0x198 after adding seven virtual rows, then run
+          # the original stack epilogue and return.
           b[0x7bdb58:0x7bdb5a] = bytes.fromhex("35 e1")
           stub = bytes.fromhex("66 20 80 00 00 21 21 50 0b b0 c3 e6")
           b[0x7bddc6:0x7bddc6+len(stub)] = stub
@@ -59,7 +52,6 @@ jobs:
           out = bytes(b)
           Path("DragonBallZ_BuusFury_7_FIXED_CANDIDATE.gba").write_bytes(out)
 
-          # Structural assertions for the new object layout.
           rows_start = 0x118
           row_count = 16
           rows_end = rows_start + row_count * 8
@@ -73,7 +65,7 @@ jobs:
           assert out[0x7bdb58:0x7bdb5a] == bytes.fromhex("35 e1")
           assert out[0x7bddc6:0x7bddc6+len(stub)] == stub
 
-          # Native nine-record loader code must remain byte-identical.
+          # Preserve the three native nine-record loader code windows.
           for off, size in [(0x42fc, 0x80), (0x4850, 0x80), (0x48ec, 0x80)]:
               assert out[off:off+size] == src[off:off+size]
               assert out[off:off+size] == base[off:off+size]
@@ -94,18 +86,18 @@ jobs:
               "- Menu object allocation: 0x198 -> 0x1B0 bytes.",
               "- Selected-index field: menu+0x160 -> menu+0x198.",
               "- Added a post-row-build initializer for menu+0x198.",
-              "- The seven virtual rows remain at menu+0x118 with 8-byte stride.",
+              "- Seven virtual rows remain at menu+0x118 with 8-byte stride.",
               "",
               f"Row-array end: {rows_end:#x}",
               f"Selected-index offset: {selected_index:#x}",
               f"Menu object size: {object_size:#x}",
-              f"Changed bytes: {len(changed)} (only the four intended patch regions).",
+              f"Changed bytes: {len(changed)} (only four intended patch regions).",
               "Native record-loader windows at 0x42FC, 0x4850 and 0x48EC are unchanged.",
               "",
-              "Important: this is a targeted static repair candidate. A real GBA/emulator test is still required for original-party switching, all seven new characters, facing/animation, and save/load round trips."
+              "A real GBA/emulator test is still required for original-party switching, all seven new characters, facing/animation, and save/load round trips."
           ]
-          Path("repair-report.txt").write_text("\\n".join(report)+"\\n", encoding="utf-8")
-          print("\\n".join(report))
+          Path("repair-report.txt").write_text(chr(10).join(report)+chr(10), encoding="utf-8")
+          print(chr(10).join(report))
           PY
       - name: Upload candidate ROM and repair report
         uses: actions/upload-artifact@v4
