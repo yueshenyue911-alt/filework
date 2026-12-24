@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "source_game": "Dragon Ball Z: Buu's Fury (USA, BG3E)",
+  "source_baseline": {
+    "artifact_run_id": 51368750169,
+    "sha256": "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102"
+  },
+  "index_semantics": "These are zero-based entries in the game's 297-entry sprite-structure pointer table. They are NOT enemy IDs, party-slot IDs, or save-record indices.",
+  "bosses": [
+    {
+      "name": "Broly",
+      "sprite_table_index": 21,
+      "structure_rom_offset": "0x06A9690",
+      "animation_count": 4,
+      "frame_count_total": 14,
+      "animation_pointers": ["0x03D4D94", "0x03D7C7C", "0x03DAFAC", "0x03DE114"],
+      "confidence": "high"
+    },
+    {
+      "name": "Evil Buu",
+      "sprite_table_index": 32,
+      "structure_rom_offset": "0x06A9E84",
+      "animation_count": 6,
+      "frame_count_total": 21,
+      "animation_pointers": ["0x03FF604", "0x04015B0", "0x0401FBC", "0x040470C", "0x0404E14", "0x04063CC"],
+      "confidence": "high",
+      "limitations": "Original game uses Evil Buu only as a cutscene NPC; its animation set is incomplete and must not be assumed to satisfy the full player actor state machine."
+    },
+    {
+      "name": "Majin Buu (Fat Buu)",
+      "sprite_table_index": 33,
+      "structure_rom_offset": "0x06A9F24",
+      "animation_count": 12,
+      "frame_count_total": 49,
+      "animation_pointers": ["0x0406D88", "0x04091EC", "0x040AF58", "0x040D7E0", "0x040E0C8", "0x0410698", "0x0412748", "0x04146AC", "0x0415290", "0x0417C6C", "0x041AF30", "0x041C91C"],
+      "confidence": "high"
+    },
+    {
+      "name": "Kid Buu",
+      "sprite_table_index": 37,
+      "structure_rom_offset": "0x06AA1AC",
+      "animation_count": 10,
+      "frame_count_total": 41,
+      "animation_pointers": ["0x041E020", "0x041ED48", "0x041F7FC", "0x0420620", "0x0421548", "0x04218B4", "0x04224AC", "0x0423DC0", "0x0425084", "0x04257A0"],
+      "confidence": "high"
+    },
+    {
+      "name": "Super Buu",
+      "sprite_table_index": 39,
+      "structure_rom_offset": "0x06AA2F0",
+      "animation_count": 15,
+      "frame_count_total": 58,
+      "animation_pointers": ["0x042744C", "0x04293E0", "0x042AE14", "0x042D350", "0x042DAA4", "0x042F7EC", "0x043166C", "0x043222C", "0x0433B58", "0x043460C", "0x0436A64", "0x0439910", "0x043B054", "0x043EA4C", "0x043EDA8"],
+      "confidence": "high"
+    },
+    {
+      "name": "Dabura",
+      "sprite_table_index": 63,
+      "structure_rom_offset": "0x06AB24C",
+      "animation_count": 11,
+      "frame_count_total": 41,
+      "animation_pointers": ["0x0485154", "0x0488450", "0x048B6D4", "0x048C378", "0x048EE24", "0x048FF78", "0x0490EC4", "0x04919E8", "0x0495520", "0x0496970", "0x0496B94"],
+      "confidence": "high"
+    },
+    {
+      "name": "Super Janemba",
+      "sprite_table_index": 144,
+      "structure_rom_offset": "0x06AF0BC",
+      "animation_count": 9,
+      "frame_count_total": 49,
+      "animation_pointers": ["0x05819C8", "0x0583DF0", "0x0586374", "0x0586C64", "0x0588640", "0x058A2C4", "0x058C4C4", "0x058FC78", "0x058FDA8"],
+      "confidence": "high"
+    }
+  ],
+  "implementation_guard": "Do not write sprite_table_index into a party record until the runtime actor initialization path and the corresponding field semantics are confirmed. The sprite table index is only the graphics lookup key."
+}
