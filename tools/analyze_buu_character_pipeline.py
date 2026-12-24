@@ -30,6 +30,10 @@ baseline_signatures = {
  'eeprom_descriptor_selector_0x407A0': (0x407A0, '00b50004000c0022042807d101490248'),
  'record_object_constructor_0x17160': (0x17160, '10b50c1c002805d1ff202d3026f024fa002818d0d649002206c00838011cff310131ca608a60d34b0a6103600a624c616823ca61d04a6343d2689a189f23db00d218127b8a6110bd'),
  'record_object_factory_callsite_0x15556': (0x15556, 'e16a081c096c4c304b005918890008188168002001f0f9fd28f097f9022840d0'),
+ 'record_object_factory_call_0x1556A': (0x1556A, 'f001fdf9'),
+ 'active_record_xp_helper_0x043D8': (0x043D8, 'b50878022368435a1810229f00d21880f00ffa94bd08'),
+ 'xp_reward_callback_0x033E0': (0x033E0, '481969406000f000fff8bd'),
+ 'xp_award_routine_0x13924': (0x13924, '7d20499d0043181800c01840780006c20fd2d1012000e7f2'),
  'eeprom_full_image_writer_0x3FB7C': (0x3FB7C, 'f8b5041c402000f00dfe002801d1012000e000202060002822d001204003fdf70dfd051c4048056040480068fff766fb00f015fb3e4e002030810024770be010'),
  'eeprom_full_image_reader_0x3FC12': (0x3FC12, '39193019c0100004000c00f09eff0834ac42f5db21490120088100f0e2fa1d480068fff72bfbf8bd'),
 }
@@ -159,6 +163,10 @@ record_sources = {
  'eeprom_descriptor_select': source_map.get('asm/sub_080407A0.s', ''),
  'record_object_constructor': source_map.get('asm/Object_Construct6.s', ''),
  'record_object_factory_caller': source_map.get('asm/sub_08015472.s', ''),
+ 'xp_active_helper': source_map.get('asm/Stats_AwardXpToActive.s', ''),
+ 'xp_award_routine': source_map.get('asm/Stats_AwardXp.s', ''),
+ 'xp_if_alive': source_map.get('asm/Stats_AwardXpIfAlive.s', ''),
+ 'xp_reward_callback': source_map.get('asm/loc_08003348.s', ''),
  'eeprom_image_writer': source_map.get('asm/Irq_WriteMaster2.s', ''),
  'eeprom_image_writer_caller': source_map.get('asm/Irq_WriteEnable3.s', ''),
  'eeprom_image_reader_retry': source_map.get('asm/sub_08040B5C.s', ''),
@@ -184,6 +192,16 @@ actor_resource_checks = {
  'paired_refresh_calls_primary': 'loc_0800edf8' in record_sources['paired_refresh'].lower(),
  'paired_refresh_calls_secondary': 'loc_0801064c' in record_sources['paired_refresh'].lower(),
 }
+xp_progression_checks = {
+ 'active_index_byte_drives_record_lookup': 'ldrb     r2, [r0]' in record_sources['xp_active_helper'].lower(),
+ 'active_record_stride_is_0x68': 'mov      r3, #0x68' in record_sources['xp_active_helper'].lower(),
+ 'active_record_array_base_is_0x4f8': 'mov      r2, #0x9f' in record_sources['xp_active_helper'].lower() and 'lsl      r2, r2, #3' in record_sources['xp_active_helper'].lower(),
+ 'active_award_calls_alive_guard': 'stats_awardxpifalive' in record_sources['xp_active_helper'].lower(),
+ 'reward_callback_calls_active_award': 'stats_awardxptoactive' in record_sources['xp_reward_callback'].lower(),
+ 'award_standard_path_updates_xp_and_levels': '[r4, #0x24]' in record_sources['xp_award_routine'].lower() and 'stats_applylevelup' in record_sources['xp_award_routine'].lower(),
+ 'award_special_path_decodes_two_record_nibbles': '[r4, #2]' in record_sources['xp_award_routine'].lower() and 'stats_fuserecord' in record_sources['xp_award_routine'].lower(),
+}
+xp_progression_verified = all(xp_progression_checks.values())
 object_factory_checks = {
  'allocates_0x12c_byte_object': 'mov      r0, #0xff' in record_sources['record_object_constructor'].lower() and 'add      r0, #0x2d' in record_sources['record_object_constructor'].lower(),
  'stores_record_index_in_object': 'str      r4, [r1, #0x14]' in record_sources['record_object_constructor'].lower(),
@@ -251,9 +269,11 @@ verified_findings = [
   'evidence':'The EEPROM descriptor at 0x087B797C encodes 0x2000 bytes, 0x0400 blocks and 14 address bits (8 bytes per block). sub_08040868 and loc_0804092C are block-level write/read paths, not high-level save-slot serializers.',
   'source_checks':eeprom_io_checks,
   'confidence':'upstream static assembly plus direct descriptor-byte inspection in the user baseline; high-level save layout not established'},
- {'area':'XP and level progression','sites':['0x080043D8','0x080135BC','0x080135D2','0x0801363E','0x08013678'],
-  'evidence':'The upstream naming ledger identifies active-record XP award, level set/get, XP progress and level-up growth routines. XP award derives the active record from active index multiplied by 0x68.',
-  'confidence':'static source evidence only; verify bytes against the baseline before patching'},
+ {'area':'XP award and active-record progression chain','sites':['0x080033E4','0x080043D8','0x08013914','0x08013924','0x08013A20','0x08013A24'],
+  'evidence':'The reward callback at 0x080033E4 calls Stats_AwardXpToActive. That helper reads GameData active-character byte [r0], computes active_record_base + index*0x68 + 0x4F8, then calls Stats_AwardXpIfAlive. The normal Stats_AwardXp path adds XP to runtime object +0x24, checks the level curve and invokes Stats_ApplyLevelUp. A special branch extracts two 4-bit record indices from the packed halfword at runtime object +0x02, awards XP to both records if alive, and calls Stats_FuseRecord. This is direct evidence that progression logic is record-indexed and that extending only the roster menu cannot create independent XP progression for virtual characters.',
+  'source_checks':xp_progression_checks,
+  'confidence':'upstream Thumb assembly control-flow evidence; active XP helper and reward callsite entry signatures checked against the user baseline; exact caller roots for all reward types remain incomplete'},
+
  {'area':'native record initialization','sites':['0x080042FC','0x08004850','0x080048EC'],
   'evidence':'Each identified loop visits nine records at stride 0x68 and calls Stats_LoadRecord. Expanding only the menu does not expand the initialization loops.',
   'confidence':'static source evidence only; verify bytes against the baseline before patching'},
@@ -267,6 +287,7 @@ gates = [
  ('eeprom_low_level_block_io', eeprom_block_io_verified, json.dumps(eeprom_io_checks, ensure_ascii=False)),
  ('baseline_record_object_constructor_signatures', baseline_signature_checks.get('record_object_constructor_0x17160', False) and baseline_signature_checks.get('record_object_factory_callsite_0x15556', False), json.dumps({k:v for k,v in baseline_signature_checks.items() if k.startswith('record_object_')}, ensure_ascii=False)),
  ('record_indexed_object_factory_source', object_factory_verified, json.dumps(object_factory_checks, ensure_ascii=False)),
+ ('active_record_xp_progression_source', xp_progression_verified, json.dumps(xp_progression_checks, ensure_ascii=False)),
  ('eeprom_full_image_transfer_path', eeprom_transfer_verified, json.dumps(eeprom_transfer_checks, ensure_ascii=False)),
  ('eeprom_transfer_is_user_save_serializer', False, 'The traced Irq_WriteEnable3 path initializes a manager through sub_0803F1B8 before transferring the 8KB EEPROM image; no user save action or three-slot payload serializer is proven.'),
  ('verified_baseline_identity', sha == expected, sha),
