@@ -30,7 +30,7 @@ if global_ptr != 0x03001C34:
 # The class table stores signed offsets relative to its own base; low bit is Thumb.
 md=Cs(CS_ARCH_ARM, CS_MODE_THUMB)
 methods=[]
-for i in range(24):
+for i in range(36):
     raw=u32(class_table+i*4)
     signed=raw if raw<0x80000000 else raw-0x100000000
     address=(class_table+signed)|1
@@ -64,13 +64,13 @@ result={
  "methods":methods,
  "checks":checks,
  "interpretation":[
-  "The factory installs class table 0x0804E1B4 and registers the object at 0x03001C34.",
-  "Method slot 6 resolves to 0x08011050; the entry begins with a wrapper that calls loc_0801155C. Its runtime semantic role is not yet proven.",
+  "The factory installs class table 0x0804E1B4. Its helper initializes a 9*64-byte object and stores the new object through a global pointer; 0x03001C34 is separately referenced by scene code and is not asserted as this factory global without direct proof.",
+  "Method slot 6 resolves to 0x08011050; it wraps loc_0801155C, which returns 2 only for second argument 15. This is a dispatch/type predicate candidate, not a proven movement callback.",
   "Method slot 23 resolves exactly to 0x08010BF2 (Thumb entry begins with PUSH {r3,r4,r5,r6,r7,lr}) and calls Battle_SpawnDamageObject at 0x08010BF8. This is a battle-interaction callback candidate, not the teardown routine.",
   "The class table is installed by the object factory, but the semantic roles of individual virtual slots and the full map movement/collision, battle handoff, death/revive and reconstruction ownership still require call-chain validation."
  ],
  "limitations":[
-  "Relative class-table entries are decoded from the pinned sixth-perfect baseline; names are not inferred from address proximity alone.",
+  "All 36 relative class-table entries are decoded from the pinned sixth-perfect baseline; names are not inferred from address proximity alone.",
   "This audit does not patch the ROM or prove runtime behavior.",
   "No Broly logical party state, menu entry, or persistent save record is implemented."
  ]
