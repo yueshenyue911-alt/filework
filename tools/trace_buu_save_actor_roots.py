@@ -26,7 +26,7 @@ def refs_for(pattern):
 
 def callers(symbol):
     escaped=re.escape(symbol)
-    rx=re.compile(r"\\bBL\\s+\\|"+escaped+r"\\|",re.I)
+    rx=re.compile(r"\bBL\s+\|"+escaped+r"\\|",re.I)
     result=[]
     for p,data in sources.items():
         lines=data.splitlines()
