@@ -28,6 +28,10 @@ baseline_signatures = {
  'eeprom_write_block_0x40868': (0x40868, '70b5a2b00d1c0004030c034800688088834205d3014844e0'),
  'eeprom_read_block_0x4092C': (0x4092C, 'f0b5acb00d1c0004010c1206170e034800688088814205d3'),
  'eeprom_descriptor_selector_0x407A0': (0x407A0, '00b50004000c0022042807d101490248'),
+ 'record_object_constructor_0x17160': (0x17160, '10b50c1c002805d1ff202d3026f024fa002818d0d649002206c00838011cff310131ca608a60d34b0a6103600a624c616823ca61d04a6343d2689a189f23db00d218127b8a6110bd'),
+ 'record_object_factory_callsite_0x15556': (0x15556, 'e16a081c096c4c304b005918890008188168002001f0f9fd28f097f9022840d0'),
+ 'eeprom_full_image_writer_0x3FB7C': (0x3FB7C, 'f8b5041c402000f00dfe002801d1012000e000202060002822d001204003fdf70dfd051c4048056040480068fff766fb00f015fb3e4e002030810024770be010'),
+ 'eeprom_full_image_reader_0x3FC12': (0x3FC12, '39193019c0100004000c00f09eff0834ac42f5db21490120088100f0e2fa1d480068fff72bfbf8bd'),
 }
 baseline_signature_checks = {
  name: rom[offset:offset + len(bytes.fromhex(signature))] == bytes.fromhex(signature)
@@ -152,6 +156,12 @@ record_sources = {
  'eeprom_read': source_map.get('asm/loc_0804092C.s', ''),
  'eeprom_read_protocol': source_map.get('asm/loc_08040950.s', ''),
  'eeprom_descriptor_select': source_map.get('asm/sub_080407A0.s', ''),
+ 'record_object_constructor': source_map.get('asm/Object_Construct6.s', ''),
+ 'record_object_factory_caller': source_map.get('asm/sub_08015472.s', ''),
+ 'eeprom_image_writer': source_map.get('asm/Irq_WriteMaster2.s', ''),
+ 'eeprom_image_writer_caller': source_map.get('asm/Irq_WriteEnable3.s', ''),
+ 'eeprom_image_reader_retry': source_map.get('asm/sub_08040B5C.s', ''),
+ 'eeprom_image_reader_block': source_map.get('asm/sub_08040B24.s', ''),
 }
 record_loader_checks = {
  'hp_ep_fields': '[r1, #2]' in record_sources['loader'].lower() and '[r1, #4]' in record_sources['loader'].lower(),
@@ -173,6 +183,22 @@ actor_resource_checks = {
  'paired_refresh_calls_primary': 'loc_0800edf8' in record_sources['paired_refresh'].lower(),
  'paired_refresh_calls_secondary': 'loc_0801064c' in record_sources['paired_refresh'].lower(),
 }
+object_factory_checks = {
+ 'allocates_0x12c_byte_object': 'mov      r0, #0xff' in record_sources['record_object_constructor'].lower() and 'add      r0, #0x2d' in record_sources['record_object_constructor'].lower(),
+ 'stores_record_index_in_object': 'str      r4, [r1, #0x14]' in record_sources['record_object_constructor'].lower(),
+ 'resolves_record_by_0x68_stride': 'mov      r3, #0x68' in record_sources['record_object_constructor'].lower() and 'mul      r3, r4' in record_sources['record_object_constructor'].lower(),
+ 'reads_record_skill_count': '[r2, #0xc]' in record_sources['record_object_constructor'].lower(),
+ 'caller_invokes_constructor': 'bl       |Object_Construct6|' in record_sources['record_object_factory_caller'].lower(),
+ 'caller_passes_record_index': 'ldr      r1, [r0, #8]' in record_sources['record_object_factory_caller'].lower(),
+}
+eeprom_transfer_checks = {
+ 'write_orchestration_calls_descriptor_selector': 'bl       |sub_080407A0|' in record_sources['eeprom_image_writer'].lower(),
+ 'write_orchestration_calls_block_writer': 'bl       |sub_08040868|' in record_sources['eeprom_image_writer'].lower(),
+ 'writer_advances_eight_bytes': 'add      r4, #8' in record_sources['eeprom_image_writer'].lower(),
+ 'writer_caller_invokes_full_image_path': 'bl       |Irq_WriteMaster2|' in record_sources['eeprom_image_writer_caller'].lower(),
+ 'read_retry_calls_block_reader': 'bl       |sub_08040B24|' in record_sources['eeprom_image_reader_retry'].lower(),
+ 'block_reader_calls_eeprom_read': 'bl       |loc_0804092C|' in record_sources['eeprom_image_reader_block'].lower(),
+}
 eeprom_io_checks = {
  'write_path_present': 'loc_080407e8' in record_sources['eeprom_write'].lower(),
  'read_path_present': 'loc_080407e8' in record_sources['eeprom_read_protocol'].lower(),
@@ -183,6 +209,8 @@ record_loader_verified = all(record_loader_checks.values())
 nine_record_loaders_verified = all(nine_record_loop_checks.values())
 actor_resource_path_verified = all(actor_resource_checks.values())
 eeprom_block_io_verified = all(eeprom_io_checks.values())
+object_factory_verified = all(object_factory_checks.values())
+eeprom_transfer_verified = all(eeprom_transfer_checks.values())
 source_image_sha = '940ad5f01db4465b8877dfe739510cbf34f4ea3d390f3df13519808bc36f059e'
 verified_findings = [
  {'area':'post-menu active-character resource refresh','sites':['0x0800273A','0x0800EDF8','0x0801064C','0x08010692'],
@@ -207,6 +235,14 @@ verified_findings = [
   'evidence':'All three loops call Stats_LoadRecord using stride 0x68 and terminate at index 9. Separate temporary record loads at 0x08021950 are not the main player roster.',
   'source_checks':nine_record_loop_checks,
   'confidence':'upstream static assembly evidence; caller roots and baseline identity remain to be verified'},
+ {'area':'record-indexed runtime object construction','sites':['0x08015516','0x0801556A','0x08017160'],
+  'evidence':'The caller at 0x08015516 has a branch path that loads a record index from a table entry and calls Object_Construct6 at 0x0801556A. Object_Construct6 allocates 0x12C bytes, stores the supplied record index at object +0x114, resolves GameData record base +0x4F8 plus index*0x68, reads record +0x0C and stores it at object +0x118. This proves a record-indexed runtime object factory exists; it does not alone prove this is the unique initial player Actor constructor or establish every actor lifecycle path.',
+  'source_checks':object_factory_checks,
+  'confidence':'upstream Thumb assembly evidence; all three entry signatures are checked against the user baseline ROM; semantic identity remains provisional'},
+ {'area':'EEPROM full-image transfer orchestration','sites':['0x0803D7BE','0x0803FB7C','0x0803FBBA','0x0803FC12','0x08040B24','0x0804092C'],
+  'evidence':'Irq_WriteEnable3 calls Irq_WriteMaster2. The writer selects the 0x40 descriptor, allocates a 0x2000-byte buffer, iterates in 8-byte increments and calls sub_08040868 for each block. The read-side loop calls sub_08040B5C, which retries block reads through sub_08040B24 and loc_0804092C. This establishes a full 8KB EEPROM image transfer path, not the three-slot record serializer or the logical ownership of bytes within the image.',
+  'source_checks':eeprom_transfer_checks,
+  'confidence':'upstream Thumb assembly evidence; writer/reader entry signatures checked against the user baseline; high-level slot layout remains unknown'},
  {'area':'EEPROM block-level I/O','sites':['0x080407A0','0x080407E8','0x08040868','0x0804092C','0x087B797C'],
   'evidence':'The EEPROM descriptor at 0x087B797C encodes 0x2000 bytes, 0x0400 blocks and 14 address bits (8 bytes per block). sub_08040868 and loc_0804092C are block-level write/read paths, not high-level save-slot serializers.',
   'source_checks':eeprom_io_checks,
@@ -225,14 +261,17 @@ gates = [
  ('native_nine_record_loaders', nine_record_loaders_verified, json.dumps(nine_record_loop_checks, ensure_ascii=False)),
  ('record_loader_field_map', record_loader_verified, json.dumps(record_loader_checks, ensure_ascii=False)),
  ('eeprom_low_level_block_io', eeprom_block_io_verified, json.dumps(eeprom_io_checks, ensure_ascii=False)),
+ ('baseline_record_object_constructor_signatures', baseline_signature_checks.get('record_object_constructor_0x17160', False) and baseline_signature_checks.get('record_object_factory_callsite_0x15556', False), json.dumps({k:v for k,v in baseline_signature_checks.items() if k.startswith('record_object_')}, ensure_ascii=False)),
+ ('record_indexed_object_factory_source', object_factory_verified, json.dumps(object_factory_checks, ensure_ascii=False)),
+ ('eeprom_full_image_transfer_path', eeprom_transfer_verified, json.dumps(eeprom_transfer_checks, ensure_ascii=False)),
  ('verified_baseline_identity', sha == expected, sha),
  ('verified_baseline_size', len(rom) == expected_size, str(len(rom))),
  ('upstream_disassembly_checkout', bool(files), str(len(files)) + ' source/document files scanned'),
  ('character_related_source_inventory', bool(rows), str(len(rows)) + ' source files matched lifecycle categories'),
  ('source_rom_matches_user_baseline', sha == source_image_sha, 'upstream reference SHA=' + source_image_sha + '; baseline SHA=' + sha),
- ('player_actor_creation_path', False, 'The menu-driven resource refresh path is identified, but the initial player Actor allocation/construction path remains unproven.'),
+ ('player_actor_creation_path', False, 'A record-indexed runtime object factory and one caller are now identified and baseline-byte-checked; proof that this is the unique initial player Actor path, plus all creation/rebuild callsites and object semantics, remains incomplete.'),
  ('full_stats_load_record_caller_chain', False, 'Three fixed nine-record loader loops and two temporary-record loads are identified; complete root caller chain and byte identity for every site are not established.'),
- ('save_slot_serialization_roundtrip', False, 'Only EEPROM block-level I/O is identified; high-level three-slot selection, serialization bounds and round-trip tests remain unknown.'),
+ ('save_slot_serialization_roundtrip', False, 'The full 8KB EEPROM image writer and retrying reader are now identified; high-level three-slot boundaries, per-slot payload schema, checksums/version handling and record round-trip tests remain unknown.'),
  ('lossless_seven_boss_state_storage', False, 'No verified storage allocation and lossless per-Boss codec yet.'),
  ('original_party_switch_regression', False, 'Need executable tests proving every original party member still switches.'),
  ('seven_boss_complete_actor_templates', False, 'Sprite indices alone do not provide complete player templates, animations, palettes, skills or combat behavior.'),
