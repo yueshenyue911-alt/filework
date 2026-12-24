@@ -39,11 +39,11 @@ body = source[start:end] if start >= 0 and end > start else ""
 norm = re.sub(r"\s+", " ", body)
 source_checks = {
     "constructor_source_found": bool(body),
-    "constructor_malloc_0x178": "mov r0,#0xff" in norm and "add r0,#0x79" in norm,
-    "entry_array_base_plus_0x118": "add r5,#0xff" in norm and "add r5,#0x15" in norm and "add r5,#4" in norm,
-    "entry_stride_eight": "lsl r1,r1,#3" in norm,
-    "constructor_loops_nine_records": "cmp r4,#9" in norm,
-    "live_selection_state_starts_at_plus_0x160": "add r0,#0x41" in norm and "ldr r0,[r0,#0x20]" in norm and "str r4,[r0,#0x24]" in norm,
+    "constructor_malloc_0x178": "movr0,#0xff" in compact and "addr0,#0x79" in compact,
+    "entry_array_base_plus_0x118": "addr5,#0xff" in compact and "addr5,#0x15" in compact and "addr5,#4" in compact,
+    "entry_stride_eight": "lslr1,r1,#3" in compact,
+    "constructor_loops_nine_records": "cmpr4,#9" in compact,
+    "live_selection_state_starts_at_plus_0x160": "addr0,#0x41" in compact and "ldrr0,[r0,#0x20]" in compact and "strr4,[r0,#0x24]" in compact,
 }
 result = {
     "status": "MENU_CAPACITY_OVERWRITE_RISK_CONFIRMED_ON_BASELINE",
