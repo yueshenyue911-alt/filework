@@ -118,8 +118,5 @@ for c in consumers:
     lines += ["- "+x["address"]+": "+x["mnemonic"]+" "+x["operands"] for x in c["instructions"][:32]]
 lines += ["","## Interpretation"]+["- "+x for x in result["interpretation"]]
 lines += ["","No ROM bytes were modified."]
-(out/"INPUT_CONSUMERS_V25.md").write_text("
-".join(lines)+"
-",encoding="utf-8")
-print("
-".join(lines))
+(out/"INPUT_CONSUMERS_V25.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+print("\n".join(lines))
