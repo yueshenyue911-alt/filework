@@ -30,7 +30,7 @@ required = {
  "asm/sub_08010B42.s": "STR      r0, [r1]",
  "asm/sub_08052B20.s": "STR      r0, [r1]",
  "asm/sub_0802A03A.s": "LDR r5, [r0]",
- "asm/sub_08006E3C.s": "BL       |sub_08006EE8|",
+ "asm/sub_08006E3C.s": "BNE      |sub_08006EE8|",
 }
 texts={}
 missing=[]
