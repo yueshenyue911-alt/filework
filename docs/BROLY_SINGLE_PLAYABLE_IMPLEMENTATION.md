@@ -43,3 +43,20 @@
 目前尚未从第六次完美版的机器码证实完整玩家 Actor 创建/更新/销毁链，也未确认安全的角色状态持久化入口。布罗利的 4 组动画/14 帧资源并不能单独证明其覆盖玩家所需的全部状态。
 
 因此不能仅凭 sprite ID 31 写入角色记录就发布 ROM。下一阶段只追踪布罗利一个角色的最短运行时路径；不再扩展到七个 Boss。
+
+## 2026-12-24: baseline-confirmed player-object class-table trace
+
+A dedicated GitHub Actions audit now pins the sixth-perfect ROM SHA-256
+`dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102`
+and resolves the object factory's class table from baseline bytes:
+
+- Factory candidate: `0x080104F2`, byte signature verified against the sixth-perfect ROM.
+- Class table literal: `0x0804E1B4`.
+- Current-object global: `0x03001C34`.
+- Factory allocates `0x240` bytes, installs the class table, and initializes a child object through `loc_0800ED18`.
+- The initialization path invokes `Record_SelectIndexed` with immediate `15`.
+- Relative class-table entries resolve to 24 Thumb method targets. Slot 6 resolves to `0x08011050`; slot 23 resolves to `0x08010BF2`, inside the object teardown path that releases attached resources and calls `Object_Destroy5`.
+
+This is materially stronger evidence for the live map-object class than the previously inspected generic constructors. It still does not prove that this is the only player Actor constructor, nor does it close movement/collision, battle handoff, death/revive/reconstruction, or persistent save ownership. The class-table report is static evidence only and is not a playable patch.
+
+The native selector remains a separate constraint: its constructor loops over exactly nine backend records and builds menu items from those records. The menu item stores a backend record index, so an additional Broly row cannot safely be represented by writing sprite ID 31 or a sentinel into the active-record byte. A correct patch needs a logical Broly identity mapped to an independently owned runtime/save record, with every consumer of the active-record index audited.
