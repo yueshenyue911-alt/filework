@@ -155,3 +155,21 @@ The missing assembly for slot 11 was located: `0x08010974` is an entry inside `a
 The earlier slot-11 statement that its zero-argument path was the 0x7C-byte EEPROM serializer was a function-boundary mix-up and is retracted. The 0x7C-byte stack buffer and `loc_08004098` call belong to the preceding function beginning at `0x080108E8`, not slot 11. That preceding function calculates bounds/level-related values and calls `loc_08004098`; its save/persistence meaning is not established by that call alone.
 
 Updated interpretation: slot 11 is a descriptor/resource callback, not a proven per-character save serializer. Save ownership remains unresolved and must be traced separately through actual save-menu/slot callers.
+
+
+## 2026-12-24: factory caller audit — 0x080104F2 is not the player-actor factory
+
+A repository-wide symbol search found a single direct assembly caller of `sub_080104F2`: `loc_08008D44`. That routine is itself called by multiple unrelated object-spawn paths, including:
+
+- `loc_08005BFE`
+- `sub_080075AC`
+- `sub_080071F8`
+- `sub_080020DA`
+
+The common caller passes a template/resource descriptor and map-relative coordinates, then appends the returned object to a list (`List_Append`) and also registers a small companion node with another list/container. The constructor allocates `0x240` bytes, installs class table `0x0804E1B4`, creates a child descriptor object, and calls `Record_SelectIndexed(15)`.
+
+This proves the factory is a generic scene/list object factory used by several object-creation subsystems; it does **not** prove that it creates the controlled player actor. The earlier hypothesis that this was the player map-actor factory is retracted. Patching it to add Broly would risk changing unrelated scene objects and enemy/effect/resource objects.
+
+The class table `0x0804E1B4` is shared with another table family in the disassembly and its slot 9 is the collision/damage dispatcher described above. Therefore this factory + vtable is not sufficient evidence for player-control integration.
+
+Next target: trace the player-controlled actor's unique root from map input/update and player sprite animation, then connect that root to party record selection and battle handoff. Do not patch `0x080104F2` or expand the generic object list.
