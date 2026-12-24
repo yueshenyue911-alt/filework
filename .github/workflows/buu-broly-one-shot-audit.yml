@@ -1,0 +1,157 @@
+name: Buu Fury Broly one-shot comprehensive audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/buu-broly-one-shot-audit.yml"
+      - "tools/analyze_buu_character_pipeline.py"
+      - "tools/analyze_buu_actor_lifecycle_v17.py"
+      - "tools/analyze_buu_menu_capacity_v18.py"
+      - "tools/trace_buu_save_actor_roots.py"
+      - "tools/audit_buu_player_object_vtable.py"
+      - "tools/find_buu_broly_patch_caves.py"
+      - "docs/BROLY_SINGLE_PLAYABLE_IMPLEMENTATION.md"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  comprehensive-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download pinned sixth-perfect baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" \
+            -o work/in/baseline.zip
+          unzip -q work/in/baseline.zip -d work/in/unpacked
+          BASE="$(find work/in/unpacked -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)"
+          test -n "${BASE}"
+          cp "${BASE}" work/in/baseline.gba
+          echo "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102  work/in/baseline.gba" | sha256sum -c -
+          test "$(stat -c %s work/in/baseline.gba)" = 9437184
+
+      - name: Fetch byte-pinned public disassembly
+        run: |
+          set -euo pipefail
+          git init work/source
+          git -C work/source remote add origin https://github.com/siruiusamory-cmyk/buusfury-disasm.git
+          git -C work/source fetch --depth 1 origin 91d367a9b81de83c80dc8da35f13db6b54696c80
+          git -C work/source checkout --detach FETCH_HEAD
+          test "$(git -C work/source rev-parse HEAD)" = "91d367a9b81de83c80dc8da35f13db6b54696c80"
+
+      - name: Install static-analysis dependency
+        run: python3 -m pip install --quiet capstone
+
+      - name: Analyze menu, party records, resource refresh, combat and save references
+        continue-on-error: true
+        run: python3 tools/analyze_buu_character_pipeline.py work/in/baseline.gba work/source work/out
+
+      - name: Trace player Actor lifecycle and constructor callers
+        continue-on-error: true
+        run: python3 tools/analyze_buu_actor_lifecycle_v17.py work/in/baseline.gba work/source work/out
+
+      - name: Audit native menu capacity and overwrite boundaries
+        continue-on-error: true
+        run: python3 tools/analyze_buu_menu_capacity_v18.py work/in/baseline.gba work/source work/out
+
+      - name: Cross-reference EEPROM save/load and Actor roots
+        continue-on-error: true
+        run: python3 tools/trace_buu_save_actor_roots.py work/in/baseline.gba work/source work/out
+
+      - name: Decode all 36 object-class virtual entries from baseline bytes
+        continue-on-error: true
+        run: python3 tools/audit_buu_player_object_vtable.py work/in/baseline.gba work/out/PLAYER_OBJECT_VTABLE.json
+
+      - name: Inventory candidate code caves without writing to ROM
+        continue-on-error: true
+        run: python3 tools/find_buu_broly_patch_caves.py work/in/baseline.gba work/out
+
+      - name: Produce one consolidated fail-closed decision
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, hashlib
+          out=pathlib.Path("work/out")
+          expected="dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102"
+          baseline=pathlib.Path("work/in/baseline.gba")
+          actual=hashlib.sha256(baseline.read_bytes()).hexdigest() if baseline.exists() else "MISSING"
+          required=[
+            "CHARACTER_PIPELINE.json",
+            "ACTOR_LIFECYCLE_V17.json",
+            "MENU_CAPACITY_V18.json",
+            "FOCUSED_SAVE_ACTOR_CROSSREF.json",
+            "PLAYER_OBJECT_VTABLE.json",
+            "BROLY_PATCH_CAVE_CANDIDATES.json",
+          ]
+          found={name:(out/name).is_file() for name in required}
+          reports={}
+          for name in required:
+            p=out/name
+            if p.is_file():
+              try: reports[name]=json.loads(p.read_text())
+              except Exception as e: reports[name]={"parse_error":str(e)}
+          # This workflow is deliberately analysis-only. No current audited
+          # implementation proves every required gameplay/save invariant.
+          blockers=[
+            "Player map Actor movement/collision/update ownership is not proven end-to-end.",
+            "Battle entry/exit, death/revive and scene reconstruction are not proven for Broly.",
+            "A safe independent Broly state record and lossless save-slot round-trip are not implemented.",
+            "The native selector has a nine-record loop; expanding it in place overwrites live state.",
+            "No deterministic Broly playable-ROM builder and emulator smoke-test evidence exist.",
+          ]
+          status="BLOCKED_NO_SAFE_PLAYABLE_ROM"
+          report={
+            "status":status,
+            "baseline_sha256":actual,
+            "baseline_sha256_expected":expected,
+            "baseline_identity_passed":actual==expected,
+            "baseline_size":baseline.stat().st_size if baseline.exists() else None,
+            "reports_present":found,
+            "report_statuses":{k:v.get("status","STATUS_NOT_EXPOSED") for k,v in reports.items()},
+            "blockers":blockers,
+            "rom_modified":False,
+            "release_artifact_created":False,
+            "policy":"Never patch or publish until all Actor, menu, battle, save and regression gates are independently proven.",
+          }
+          (out/"BROLY_ONE_SHOT_DECISION.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          lines=[
+            "# Broly one-shot comprehensive audit",
+            "",
+            "**Decision: "+status+"**",
+            "",
+            "- Baseline identity: "+("PASS" if actual==expected else "FAIL"),
+            "- Baseline SHA-256: "+actual,
+            "- ROM bytes modified: NO",
+            "- Playable ROM released: NO",
+            "",
+            "## Analysis reports",
+          ]
+          lines += ["- ["+("FOUND" if ok else "MISSING")+"] "+name+" — "+str(report["report_statuses"].get(name,"not generated")) for name,ok in found.items()]
+          lines += ["","## Release blockers"]+["- "+x for x in blockers]
+          lines += ["","A successful Actions execution means the audit ran. It does not mean a playable Broly ROM was built."]
+          (out/"BROLY_ONE_SHOT_DECISION.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload all audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-broly-one-shot-comprehensive-audit
+          path: work/out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish audit summary
+        if: always()
+        run: cat work/out/BROLY_ONE_SHOT_DECISION.md >> "$GITHUB_STEP_SUMMARY"
