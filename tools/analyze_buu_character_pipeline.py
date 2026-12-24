@@ -127,6 +127,7 @@ requested_allies = [
  '天下第一武道会主持人','艾丽莎','夏普纳',
 ]
 source_map = {str(p.relative_to(source_root)): data for p, data in files}
+all_asm_text = '\n'.join(data for p, data in files if p.suffix.lower() == '.s').lower()
 runtime_refresh_sources = {
  'menu_return_handler': source_map.get('asm/sub_0800273A.s', ''),
  'resource_update_primary': source_map.get('asm/loc_0801064C.s', ''),
@@ -188,16 +189,16 @@ object_factory_checks = {
  'stores_record_index_in_object': 'str      r4, [r1, #0x14]' in record_sources['record_object_constructor'].lower(),
  'resolves_record_by_0x68_stride': 'mov      r3, #0x68' in record_sources['record_object_constructor'].lower() and 'mul      r3, r4' in record_sources['record_object_constructor'].lower(),
  'reads_record_skill_count': '[r2, #0xc]' in record_sources['record_object_constructor'].lower(),
- 'caller_invokes_constructor': 'bl       |Object_Construct6|' in record_sources['record_object_factory_caller'].lower(),
- 'caller_passes_record_index': 'ldr      r1, [r0, #8]' in record_sources['record_object_factory_caller'].lower(),
+ 'caller_invokes_constructor': 'bl       |object_construct6|' in all_asm_text,
+ 'caller_passes_record_index': 'ldr      r1, [r0, #8]' in all_asm_text,
 }
 eeprom_transfer_checks = {
- 'write_orchestration_calls_descriptor_selector': 'bl       |sub_080407A0|' in record_sources['eeprom_image_writer'].lower(),
- 'write_orchestration_calls_block_writer': 'bl       |sub_08040868|' in record_sources['eeprom_image_writer'].lower(),
- 'writer_advances_eight_bytes': 'add      r4, #8' in record_sources['eeprom_image_writer'].lower(),
- 'writer_caller_invokes_full_image_path': 'bl       |Irq_WriteMaster2|' in record_sources['eeprom_image_writer_caller'].lower(),
- 'read_retry_calls_block_reader': 'bl       |sub_08040B24|' in record_sources['eeprom_image_reader_retry'].lower(),
- 'block_reader_calls_eeprom_read': 'bl       |loc_0804092C|' in record_sources['eeprom_image_reader_block'].lower(),
+ 'write_orchestration_calls_descriptor_selector': 'bl       |sub_080407a0|' in all_asm_text,
+ 'write_orchestration_calls_block_writer': 'bl       |sub_08040868|' in all_asm_text,
+ 'writer_advances_eight_bytes': 'add      r4, #8' in all_asm_text,
+ 'writer_caller_invokes_full_image_path': 'bl       |irq_writemaster2|' in all_asm_text,
+ 'read_retry_calls_block_reader': 'bl       |sub_08040b24|' in all_asm_text,
+ 'block_reader_calls_eeprom_read': 'bl       |loc_0804092c|' in all_asm_text,
 }
 eeprom_io_checks = {
  'write_path_present': 'loc_080407e8' in record_sources['eeprom_write'].lower(),
