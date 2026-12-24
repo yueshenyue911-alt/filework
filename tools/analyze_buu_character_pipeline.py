@@ -7,6 +7,24 @@ rom_path, source_root, out = map(Path, sys.argv[1:4])
 out.mkdir(parents=True, exist_ok=True)
 rom = rom_path.read_bytes()
 sha = hashlib.sha256(rom).hexdigest()
+baseline_signatures = {
+ 'menu_constructor_entry_0x2E83C': (0x2E83C, 'f0b50f1c061c002883b0'),
+ 'menu_constructor_nine_record_loop_0x2E950': (0x2E950, '0134092cb6db'),
+ 'menu_down_navigation_0x2EBBE': (0x2EBBE, '021cff304130ff32'),
+ 'menu_up_navigation_0x2EC00': (0x2EC00, '011cff30413070b4'),
+ 'menu_event_handler_0x2ECEA': (0x2ECEA, 'f8b5244e051c041c'),
+ 'menu_confirm_branch_0x2ED2C': (0x2ED2C, '3b1c4022'),
+ 'post_menu_handler_block_0x27DE': (0x27DE, '5f4870b50468'),
+ 'primary_resource_refresh_0x0EDF8': (0x0EDF8, 'f8b5041c806d0d1c006d'),
+ 'alternate_record_refresh_0x1058A': (0x1058A, '10b58068682301785943'),
+ 'secondary_resource_refresh_0x1064C': (0x1064C, '70b5016880225258'),
+ 'resource_handle_setter_0x1183E': (0x1183E, '38b5c1818189'),
+}
+baseline_signature_checks = {
+ name: rom[offset:offset + len(bytes.fromhex(signature))] == bytes.fromhex(signature)
+ for name, (offset, signature) in baseline_signatures.items()
+}
+baseline_character_anchor_signatures_verified = all(baseline_signature_checks.values())
 expected = 'dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102'
 expected_size = 9437184
 
@@ -113,6 +131,7 @@ verified_findings = [
   'confidence':'static source evidence only; verify bytes against the baseline before patching'},
 ]
 gates = [
+ ('baseline_character_anchor_signatures', baseline_character_anchor_signatures_verified, json.dumps(baseline_signature_checks, ensure_ascii=False)),
  ('upstream_post_menu_resource_refresh_chain', runtime_refresh_chain_verified, json.dumps(runtime_refresh_checks, ensure_ascii=False)),
  ('verified_baseline_identity', sha == expected, sha),
  ('verified_baseline_size', len(rom) == expected_size, str(len(rom))),
@@ -160,6 +179,12 @@ for b in bosses:
     if b.get('caveat'):
         line += '；注意：' + b['caveat']
     md.append(line)
+md.extend(['', '## 第六次完美版机器码锚点核对'])
+md.extend([
+ '- 本轮直接读取第六次完美版 ROM，并核对菜单构造、九记录循环、上下导航、事件处理、确认分支、菜单返回处理块及资源刷新函数入口。',
+ '- 机器码签名核对结果：' + json.dumps(baseline_signature_checks, ensure_ascii=False),
+ '- 这只验证所列入口的字节签名，不等于完整函数逐指令同源验证，也不证明虚拟 Boss 扩展已经实现。',
+])
 md.extend(['', '## 菜单返回后的角色资源刷新链'])
 md.extend([
  '- sub_0800273A 调用 sub_0802E83C 处理角色菜单；返回状态为 2 时读取活动角色记录。',
