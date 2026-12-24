@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/buu-full-character-pipeline.yml"
       - "tools/analyze_buu_character_pipeline.py"
+      - "tools/analyze_buu_actor_lifecycle_v17.py"
 permissions:
   contents: read
 jobs:
@@ -35,6 +36,9 @@ jobs:
       - name: Inventory every character-related source surface
         run: |
           python3 tools/analyze_buu_character_pipeline.py work/in/baseline.gba work/source work/out
+      - name: Audit player Actor lifecycle and generic object factory separately
+        run: |
+          python3 tools/analyze_buu_actor_lifecycle_v17.py work/in/baseline.gba work/source work/out
       - name: Upload complete lifecycle analysis
         if: always()
         uses: actions/upload-artifact@v4
