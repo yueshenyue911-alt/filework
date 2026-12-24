@@ -86,7 +86,7 @@ jobs:
           baseline=pathlib.Path("work/in/baseline.gba")
           actual=hashlib.sha256(baseline.read_bytes()).hexdigest() if baseline.exists() else "MISSING"
           required=[
-            "CHARACTER_PIPELINE.json",
+            "CHARACTER_REFERENCE_MATRIX.json",
             "ACTOR_LIFECYCLE_V17.json",
             "MENU_CAPACITY_V18.json",
             "FOCUSED_SAVE_ACTOR_CROSSREF.json",
