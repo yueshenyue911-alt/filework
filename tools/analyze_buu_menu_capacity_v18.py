@@ -25,20 +25,26 @@ rom_checks={
 object_size=0x178
 entry_offset=0x118
 entry_stride=8
-capacity=(object_size-entry_offset)//entry_stride
+allocation_capacity=(object_size-entry_offset)//entry_stride
+live_state_offset=0x160
+capacity=(live_state_offset-entry_offset)//entry_stride
 required=16
 required_end=entry_offset+required*entry_stride
 overflow=max(0,required_end-object_size)
+state_overwrite=max(0,min(required_end,object_size)-live_state_offset)
 source=(source_root/"asm"/"buu.s").read_text(encoding="utf-8",errors="replace").lower()
 start=source.find("|sub_0802e83c|")
 end=source.find("|bg_writescroll3|",start)
 body=source[start:end] if start>=0 and end>start else ""
+import re
+norm=re.sub(r"\\s+"," ",body.lower())
 source_checks={
  "constructor_source_found": bool(body),
- "constructor_malloc_0x178": "mov      r0,#0xff" in body and "add      r0,#0x79" in body,
- "entry_array_base_plus_0x118": "add      r5,#0x15" in body and "add      r5,#4" in body,
- "entry_stride_eight": "lsl      r1,r1,#3" in body,
- "constructor_loops_nine_records": "cmp      r4,#9" in body,
+ "constructor_malloc_0x178": "mov r0,#0xff" in norm and "add r0,#0x79" in norm,
+ "entry_array_base_plus_0x118": "add r5,#0xff" in norm and "add r5,#0x15" in norm and "add r5,#4" in norm,
+ "entry_stride_eight": "lsl r1,r1,#3" in norm,
+ "constructor_loops_nine_records": "cmp r4,#9" in norm,
+ "live_selection_state_starts_at_plus_0x160": "add r0,#0x41" in norm and "ldr r0,[r0,#0x20]" in norm and "str r4,[r0,#0x24]" in norm,
 }
 result={
  "status":"MENU_CAPACITY_ROOT_CAUSE_CANDIDATE_CONFIRMED_ON_BASELINE",
@@ -49,13 +55,13 @@ result={
    "menu_object_allocated_bytes":object_size,
    "menu_entry_array_offset":entry_offset,
    "menu_entry_stride":entry_stride,
-   "safe_entry_capacity_by_allocation":capacity,
+   "raw_capacity_before_object_end":allocation_capacity,\n   "live_state_starts_at":live_state_offset,\n   "safe_entry_capacity_before_live_state":capacity,
    "original_loop_limit":9,
    "requested_entries":required,
    "required_object_size_for_16_entries":required_end,
-   "overflow_bytes_if_16_entries_are_written_without_resizing":overflow
+   "live_state_bytes_overwritten_by_16_entries":state_overwrite,\n   "bytes_past_object_end_if_16_entries_are_written":overflow
  },
- "interpretation":"If an expansion changes the constructor loop to 16 while leaving the 0x178-byte allocation and +0x118 entry base unchanged, the final four 8-byte entries exceed the allocation by 32 bytes. This can corrupt heap-adjacent menu/runtime state and plausibly explain why original party switching also breaks. This is a conditional root-cause finding; the actual failed expansion ROM was not supplied, so its exact patched bytes cannot be compared.",
+ "interpretation":"If an expansion changes the constructor loop to 16 while leaving the +0x118 entry base and live state at +0x160 unchanged, entries 10–12 overwrite 24 bytes of the menu object live state; entries 13–16 then extend 32 bytes beyond the 0x178-byte allocation. This can corrupt menu cursor/selection state and adjacent heap data, plausibly explaining why original party switching also breaks. This is a conditional root-cause finding; the actual failed expansion ROM was not supplied, so its exact patched bytes cannot be compared.",
  "other_blockers":[
    "Three Stats_LoadRecord loops still load only nine native records.",
    "The activity record table and all callers need a safe extended-record mapping.",
@@ -75,10 +81,10 @@ lines += ["","## Capacity calculation",
  f"- Allocated object: 0x{object_size:X} bytes",
  f"- Entry array begins: +0x{entry_offset:X}",
  f"- Entry stride: {entry_stride} bytes",
- f"- Capacity by allocation: {capacity} entries",
+ f"- Raw space before allocation end: {allocation_capacity} entries",\n f"- Live menu state starts: +0x{live_state_offset:X}",\n f"- Safe entry capacity before live state: {capacity} entries",
  f"- Original loop: {9} entries",
  f"- 16-entry array ends at: +0x{required_end:X}",
- f"- Overflow if object remains 0x{object_size:X}: {overflow} bytes"]
+ f"- Live state overwritten by 16 entries: {state_overwrite} bytes",\n f"- Bytes beyond object allocation: {overflow}"]
 lines += ["","## Interpretation",result["interpretation"],"","## Still blocked"]
 lines += ["- "+x for x in result["other_blockers"]]
 lines += ["","No ROM bytes were modified. This audit confirms the original menu allocation and loop, not the contents of the missing failed expansion ROM."]
