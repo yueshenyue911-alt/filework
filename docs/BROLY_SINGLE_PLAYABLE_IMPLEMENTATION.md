@@ -106,3 +106,17 @@ This is a stronger description of the object framework, but still not enough to 
 The 36-slot artifact still carried an old check that read the literal at `0x08010B6C` and labeled its value `0x03001C34` as the player-object global. That identification is not established by the factory's own `sub_080109C8` store, whose PC-relative literal has not yet been resolved against the baseline. The audit has been corrected to report the factory global as unresolved and no longer treats `0x03001C34` as a verified player pointer. The address `0x03001C34` is present in other scene code, but that is insufficient to assign ownership.
 
 The earlier summary's statement that the factory registers the object specifically at `0x03001C34` should therefore be treated as retracted pending direct literal/caller validation. This correction does not change the confirmed 36-entry class-table address or the 0x240-byte allocation.
+
+
+## 2026-12-24: additional class-table callbacks identified
+
+The complete 36-entry disassembly shows several further roles that should guide the next ownership trace:
+
+- Slot 9 `0x08010DDE` is a large operation dispatcher. It branches on its second argument (including cases 0, 1, 2, 9, 10 and a greater-than-10 path), and uses a secondary object passed in its third argument. This is a stronger candidate for an object lifecycle/operation interface than a simple per-frame update, but its individual cases still need to be traced.
+- Slot 11 `0x08010974` branches on its second argument; its zero-argument path reaches code that reads a 0x7C-byte structure through `loc_08004098` and EEPROM-related helpers. This is evidence of a persistence/serialization callback associated with this object class. It does not by itself prove that it is the game's per-character save serializer.
+- Slot 13 `0x08010D26` checks an embedded object at `this + 0x200`, follows a nested handle and descriptor, and compares a resource identity against `this + 0x14`; it then invokes `loc_0800EEB0` for a secondary check. This appears resource/descriptor validation rather than movement.
+- Slot 14 `0x0800FFA2` computes a position/offset using object fields `+0x50`, `+0x58`, `+0x10`, `+0x11` and a global camera/scene structure; it is a spatial/render calculation candidate, not enough to call it collision or player movement.
+- Slot 32 `0x0804F840` reads the active character record using stride `0x68` and offset `0x4F8`, then resolves an entry at record offset `+0x14`. This directly ties the class's callback family to the active character's GameData record, and makes record ownership a key dependency for a safe Broly extension.
+- Slot 26–28 and 34 are thin wrappers around object fields at `+0x238` / `+0x228` and generic resource/property routines; they look like accessors or property operations rather than actor movement.
+
+No slot has yet been proven to be the map movement/collision tick. The next useful trace is to resolve slot 9's operation cases and slot 11's serialization contract, then connect both to callers that pass the active GameData record index.
