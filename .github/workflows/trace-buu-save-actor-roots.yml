@@ -39,3 +39,5 @@ jobs:
           name: buu-fury-focused-save-actor-crossref
           path: work/out/
           retention-days: 30
+
+# Strict caller-count audit refresh: 2026-12-24
