@@ -21,8 +21,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh run download 51368750169 -R "$REPO" -n baseline-buu-fury -D input || true
-          if [ ! -d input ]; then
+          gh run download 51368750169 -R "$REPO" -n buu-fury-teleport-anywhere -D input || true
+          if [ ! -f input/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba ]; then
             gh api "/repos/$REPO/actions/artifacts/17678670723/zip" > baseline.zip
             mkdir input
             unzip -o baseline.zip -d input
