@@ -19,7 +19,7 @@ jobs:
         run: |
           gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "default.gba" --dir roms
           gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "7.gba" --dir roms
-      - name: Compare ROMs and disassemble changed code
+      - name: Compare ROMs and disassemble the injected patch
         run: |
           python3 -m pip install --quiet capstone
           python3 - <<'PY'
@@ -49,25 +49,33 @@ jobs:
                   "changed_byte_count":sum(x!=y for x,y in zip(base,mod))+abs(len(base)-len(mod)),
                   "changed_regions":[{"start":hex(a),"end":hex(b),"length":b-a+1} for a,b in merged]}
           pathlib.Path("rom-analysis.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); lines=[]
-          lines += [f"default.gba SHA256 {sha(base)}",f"7.gba SHA256 {sha(mod)}",
-                    f"Changed bytes: {report['changed_byte_count']}",f"Changed regions: {len(merged)}",""]
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
+          lines=[f"default.gba SHA256 {sha(base)}",f"7.gba SHA256 {sha(mod)}",
+                 f"Changed bytes: {report['changed_byte_count']}",f"Changed regions: {len(merged)}",""]
           for a,b in merged:
               lines.append(f"DIFF {a:#x}..{b:#x} ({b-a+1} bytes)")
-              if b-a>0x1000: 
-                  lines.append("  [large data region; disassembly skipped]")
+              if b-a>0x1000:
+                  lines.append("  [large region; see dedicated patch disassembly]")
                   continue
-              lo=max(0,a-0x20); hi=min(len(mod),b+0x21)
-              lines.append("  default bytes: "+base[lo:hi].hex(" "))
-              lines.append("  7.gba bytes:   "+mod[lo:hi].hex(" "))
-              if a<0x400000 or a>=0x800000:
-                  for ins in md.disasm(mod[lo:hi],0x08000000+lo):
-                      lines.append(f"  {ins.address:08x}: {ins.mnemonic:8} {ins.op_str}")
-              lines.append("")
+              lo=max(0,a-0x10); hi=min(len(mod),b+0x11)
+              lines.append("  default: "+base[lo:hi].hex(" "))
+              lines.append("  modified: "+mod[lo:hi].hex(" "))
+          # The seven-character ROM redirects original code into this injected Thumb-code area.
+          lo,hi=0x7bd060,0x7bddc6
+          patch=mod[lo:hi]
+          dis=[]
+          for ins in md.disasm(patch,0x08000000+lo):
+              dis.append(f"{ins.address:08X}: {ins.bytes.hex(' '):<24} {ins.mnemonic:<10} {ins.op_str}")
+          pathlib.Path("patch-disassembly.txt").write_text("\\n".join(dis)+"\\n",encoding="utf-8")
+          lines += ["","Injected patch disassembly: patch-disassembly.txt",
+                    f"Disassembled instructions: {len(dis)}",
+                    "Entry veneers observed at file offsets 0x2e83c, 0x2e957 and 0x2ecea.",
+                    "No ROM bytes were modified by this analysis workflow."]
           pathlib.Path("rom-analysis.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
           print("\\n".join(lines))
+          print("Patch instruction count:",len(dis))
           PY
-      - name: Upload ROMs and comparison report for deeper inspection
+      - name: Upload ROMs and detailed disassembly
         uses: actions/upload-artifact@v4
         with:
           name: dbz-buu-fury-roms-and-analysis
@@ -76,5 +84,6 @@ jobs:
             roms/7.gba
             rom-analysis.json
             rom-analysis.txt
+            patch-disassembly.txt
           if-no-files-found: error
           retention-days: 7
