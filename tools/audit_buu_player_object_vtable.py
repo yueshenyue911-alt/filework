@@ -41,7 +41,7 @@ checks={
  "factory_allocates_0x240": rom[0x104FE:0x10502].hex()=="09208001",
  "class_table_literal": class_table==0x0804E1B4,
  "global_player_object_pointer": global_ptr==0x03001C34,
- "factory_calls_record_select_indexed_15": rom[0x1053A:0x1053C].hex()=="0f21",
+ "factory_calls_record_select_indexed_15": rom[0x1053C:0x1053E].hex()=="0f21",
 }
 result={
  "status":"PLAYER_OBJECT_CLASS_TABLE_RESOLVED_STATIC_AUDIT_ONLY",
