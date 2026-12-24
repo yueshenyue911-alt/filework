@@ -66,7 +66,7 @@ result={
  "interpretation":[
   "The factory installs class table 0x0804E1B4 and registers the object at 0x03001C34.",
   "Method slot 6 resolves to 0x08011050; the entry begins with a wrapper that calls loc_0801155C. Its runtime semantic role is not yet proven.",
-  "Method slot 23 resolves to 0x08010BF2, inside the broader sub_08010B42 disassembly region. Do not classify it as the teardown entry without validating its exact instruction boundary and callers.",
+  "Method slot 23 resolves exactly to 0x08010BF2 (Thumb entry begins with PUSH {r3,r4,r5,r6,r7,lr}) and calls Battle_SpawnDamageObject at 0x08010BF8. This is a battle-interaction callback candidate, not the teardown routine.",
   "The class table is installed by the object factory, but the semantic roles of individual virtual slots and the full map movement/collision, battle handoff, death/revive and reconstruction ownership still require call-chain validation."
  ],
  "limitations":[
