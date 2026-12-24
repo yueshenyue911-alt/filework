@@ -82,3 +82,20 @@ This is important: the `0x240` object and its `0x0804E1B4` class table are a gen
 Exact virtual-slot evidence now available:
 - Slot 6: `0x08011050` delegates to `loc_0801155C`, which returns 2 only when its second argument is 15, otherwise 0. This looks like a type/dispatch predicate; its caller contract still needs confirmation.
 - Slot 23: `0x08010BF2` is a real Thumb entry and invokes `Battle_SpawnDamageObject` at `0x08010BF8`, making it a battle-interaction callback candidate.
+
+
+## 2026-12-24: full 36-slot object table and allocator correction
+
+The class-table research index identifies `0x0804E1B4` as a **36-entry** table, spanning offsets `0x00..0x8C`. The previous audit loop inspected only 24 entries. The audit script has now been corrected to decode all 36 entries from the pinned baseline; the new GitHub Actions run is `51541705192`.
+
+The table entries are concrete and useful:
+- Slot 4 (`0x0800EF94`) is a rendering/cell-grid callback.
+- Slot 5 (`0x0800F3F8`) reads a descriptor index at object `+0x0C`, resolves a 32-byte record, and copies resource fields into the object.
+- Slot 6 (`0x08011050`) delegates to a predicate returning 2 only for argument 15; it is not established as a movement callback.
+- Slot 8 (`0x0800F4E6`) acquires a handle, releases resource handles referenced through `+0x58` and `+0x5C`, clears `+0x30`, and releases the handle. This is a cleanup/resource callback.
+- Slot 23 (`0x08010BF2`) calls `Battle_SpawnDamageObject`, making it a battle-interaction callback candidate.
+- Slot 31 (`0x08010C9C`) and slots 32–35 are still to be decoded and classified.
+
+The factory at `0x080104F2` allocates `0x240` bytes when passed a null object, calls `loc_080109AA`, installs class table `0x0804E1B4`, creates a 0x10-byte child, invokes `loc_0800ED18`, then selects object dispatch entry 15. The helper `loc_080109AA` allocates `9 * 64` bytes when its first argument is null and continues into `sub_080109C8`; that continuation stores the created object through a PC-relative global and, when a non-null context is supplied, resolves a resource descriptor using a record index and stride 0x68. The exact global literal must be resolved from baseline bytes before assigning it the name `0x03001C34`.
+
+This is a stronger description of the object framework, but still not enough to claim the object is the only player controller. Movement and collision callbacks, the scene's ownership of the object, battle handoff, and death/reconstruction remain open. The 36-slot audit is static analysis, not a playable ROM.
