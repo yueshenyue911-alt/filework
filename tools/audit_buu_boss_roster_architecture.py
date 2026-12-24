@@ -22,7 +22,7 @@ ck('full 104-byte Boss records fit EEPROM tail',need<=free,f'free={free}, raw ne
 report=['# Buu Fury Boss roster architecture gate','',f'**Status: {"PASS" if all(x["passed"] for x in checks) else "BLOCKED"}**', '',f'- Baseline SHA-256: `{sha}`','', '## Checks']
 for x in checks: report.append(f'- [{"PASS" if x["passed"] else "FAIL"}] **{x["name"]}** — {x["detail"]}')
 report += ['', '## Confirmed implementation requirements','',
-'The native character-menu constructor allocates a 0x178-byte object at ROM offset 0x2E848. Its item count is at menu+0x114 and 8-byte items begin at menu+0x118, the item array begins at +0x118 and ends at +0x160, where the selected-index field is stored. Therefore the real inline capacity is 9 rows, not 12. The native loop at 0x2E952 also iterates 9 records.',
+'The native character-menu constructor allocates a 0x178-byte object at ROM offset 0x2E848. Its item count is at menu+0x114 and 8-byte items begin at menu+0x118. The selected-index field is at menu+0x160, so the item array ends there and the real inline capacity is 9 rows, not 12. The native loop at 0x2E952 also iterates 9 records.',
 '',
 'The previous patch adds seven form descriptors but assigns all seven to character record 8. Its menu hook changes the selected shared record form; it does not create seven independent menu rows or seven label objects. Therefore it cannot display all seven Boss names together.',
 '',
