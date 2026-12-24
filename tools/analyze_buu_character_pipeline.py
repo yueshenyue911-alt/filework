@@ -15,6 +15,8 @@ baseline_signatures = {
  'menu_event_handler_0x2ECEA': (0x2ECEA, 'f8b5244e051c041c'),
  'menu_confirm_branch_0x2ED2C': (0x2ED2C, '3b1c4022'),
  'post_menu_handler_block_0x27DE': (0x27DE, '5f4870b50468'),
+ 'active_character_handler_0x273A': (0x273A, '00268748006800284ad0ff30a13002c80068091200120290081c019102990390002004914df015ff3bf09df87b4fb8690ff023fbc12080003af021ff041c19d0'),
+ 'player_object_construct8_0x11DB4': (0x11DB4, 'f8b5041c00220a21fff726ff201cfff7b8ff53485349406840182cf03dfb2f218901661807277f02f063381c2bf0eafb051c04d03a1c211c281c34f0efff6120'),
  'primary_resource_refresh_0x0EDF8': (0x0EDF8, 'f8b5041c806d0d1c006d'),
  'alternate_record_refresh_0x1058A': (0x1058A, '10b58068682301785943'),
  'secondary_resource_refresh_0x1064C': (0x1064C, '70b5016880225258'),
@@ -239,6 +241,25 @@ eeprom_io_checks = {
  'block_count_guard': '[r0, #4]' in record_sources['eeprom_write'].lower() and '[r0, #4]' in record_sources['eeprom_read'].lower(),
  'descriptor_size_0x2000_documented': '0x2000' in source_map.get('docs/RAM_LEDGER.csv','').lower(),
 }
+player_refresh_sources = {
+ 'handler': source_map.get('asm/sub_0800273A.s', ''),
+ 'object_setup': source_map.get('asm/Object_Construct8.s', ''),
+ 'primary_refresh': source_map.get('asm/loc_0800EDF8.s', ''),
+ 'secondary_refresh': source_map.get('asm/loc_0801064C.s', ''),
+ 'paired_refresh': source_map.get('asm/loc_08010692.s', ''),
+}
+player_refresh_checks = {
+ 'handler_calls_character_menu': 'bl       |sub_0802e83c|' in player_refresh_sources['handler'].lower(),
+ 'handler_tests_menu_success_status_2': 'cmp      r6, #2' in player_refresh_sources['handler'].lower(),
+ 'handler_uses_active_record_stride_0x68': 'mov      r3, #0x68' in player_refresh_sources['handler'].lower(),
+ 'handler_calls_primary_resource_refresh': 'bl       |loc_0800edf8|' in player_refresh_sources['handler'].lower(),
+ 'handler_calls_secondary_resource_refresh': 'bl       |loc_0801064c|' in player_refresh_sources['handler'].lower(),
+ 'primary_refresh_updates_descriptor_and_sprite_buffer': 'str      r0, [r4, #0x3c]' in player_refresh_sources['primary_refresh'].lower() and 'bl       |loc_0801183e|' in player_refresh_sources['primary_refresh'].lower(),
+ 'secondary_refresh_uses_record_descriptor_index_14': 'ldrb     r0, [r5, #0x14]' in player_refresh_sources['secondary_refresh'].lower() and 'str      r0, [r6, #0x2c]' not in player_refresh_sources['secondary_refresh'].lower(),
+ 'paired_refresh_calls_both_resource_refreshers': 'bl       |loc_0800edf8|' in player_refresh_sources['paired_refresh'].lower() and 'bl       |loc_0801064c|' in player_refresh_sources['paired_refresh'].lower(),
+ 'handler_class_table_entry_is_present': '0x08049504,,,,,12,0x08049534,sub_0800273A@0800278A' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
+}
+player_refresh_verified = all(player_refresh_checks.values())
 record_loader_verified = all(record_loader_checks.values())
 nine_record_loaders_verified = all(nine_record_loop_checks.values())
 actor_resource_path_verified = all(actor_resource_checks.values())
@@ -281,6 +302,10 @@ verified_findings = [
   'evidence':'The EEPROM descriptor at 0x087B797C encodes 0x2000 bytes, 0x0400 blocks and 14 address bits (8 bytes per block). sub_08040868 and loc_0804092C are block-level write/read paths, not high-level save-slot serializers.',
   'source_checks':eeprom_io_checks,
   'confidence':'upstream static assembly plus direct descriptor-byte inspection in the user baseline; high-level save layout not established'},
+ {'area':'active-character menu return and in-place resource refresh','sites':['0x0800273A','0x080027DE','0x0800EDF8','0x0801064C','0x08010692','0x08011DB4'],
+  'evidence':'The active-character handler calls sub_0802E83C and branches on result status 2. On success it reads the active record byte, computes record_base + index*0x68, reads record +0x14 as a resource descriptor index, then calls loc_0800EDF8 and loc_0801064C on the existing object pointer. loc_0800EDF8 updates the primary descriptor and may replace its sprite/tile buffer; loc_0801064C updates a secondary resource reference using the record descriptor index. loc_08010692 is a paired refresh wrapper. The surrounding initialization path calls Object_Construct8 on a shared object and allocates a 0x304-byte controller/state structure. This is the clearest identified active-character menu-to-object refresh path. It still does not prove every map Actor creation, movement, collision, battle handoff or reconstruction path.',
+  'source_checks':player_refresh_checks,
+  'confidence':'upstream assembly and class-table cross-reference; handler and Object_Construct8 entry signatures checked against sixth-perfect baseline ROM; resource helper entry signatures are separately baseline-checked'},
  {'area':'event-dispatched record-object construction','sites':['0x08015516','0x0801556A','0x08017160','0x080174D0'],
   'evidence':'The callback at 0x08015516 is referenced at method offset +0x20 by two dispatch tables (0x08049758 and 0x0804AC88). It branches on event code r2; the r2==3 branch reads an indexed entry from a manager-owned table (entry field +8) and calls Object_Construct6. The constructor allocates 0x12C bytes, installs vtable pointer 0x0804920C, stores the supplied record index at object +0x114, computes GameData record base + index*0x68, reads record +0x0C and stores it at object +0x118. The vtable slot 0 method at 0x08006618 walks a child-pointer list (count at object +4, entries at +8) and releases each child reference. This suggests the allocated structure is a composite/child-owning object, not by itself proof of a player-controlled map Actor. It proves a specific event-gated, record-indexed object creation path, but not the unique player Actor creation/rebuild route.',
   'source_checks':object_factory_checks,
@@ -297,6 +322,7 @@ verified_findings = [
 gates = [
  ('baseline_character_anchor_signatures', baseline_character_anchor_signatures_verified, json.dumps(baseline_signature_checks, ensure_ascii=False)),
  ('upstream_post_menu_resource_refresh_chain', runtime_refresh_chain_verified, json.dumps(runtime_refresh_checks, ensure_ascii=False)),
+ ('active_character_menu_refresh_path', player_refresh_verified, json.dumps(player_refresh_checks, ensure_ascii=False)),
  ('player_actor_sprite_field_origin', actor_resource_path_verified, json.dumps(actor_resource_checks, ensure_ascii=False)),
  ('native_nine_record_loaders', nine_record_loaders_verified, json.dumps(nine_record_loop_checks, ensure_ascii=False)),
  ('record_loader_field_map', record_loader_verified, json.dumps(record_loader_checks, ensure_ascii=False)),
@@ -311,7 +337,7 @@ gates = [
  ('upstream_disassembly_checkout', bool(files), str(len(files)) + ' source/document files scanned'),
  ('character_related_source_inventory', bool(rows), str(len(rows)) + ' source files matched lifecycle categories'),
  ('source_rom_matches_user_baseline', sha == source_image_sha, 'upstream reference SHA=' + source_image_sha + '; baseline SHA=' + sha),
- ('player_actor_creation_path', False, 'A record-indexed runtime object factory and one caller are now identified and baseline-byte-checked; proof that this is the unique initial player Actor path, plus all creation/rebuild callsites and object semantics, remains incomplete.'),
+ ('player_actor_creation_path', False, 'The active-character menu-to-resource refresh path is now identified and baseline-byte-checked, and a separate event-dispatched record/skill object factory is known. The actual player map Actor construction, movement/collision ownership, battle handoff, destruction and every reconstruction route are still not fully established.'),
  ('full_stats_load_record_caller_chain', False, 'Three fixed nine-record loader loops and two temporary-record loads are identified; complete root caller chain and byte identity for every site are not established.'),
  ('save_slot_serialization_roundtrip', False, 'The full 8KB EEPROM image writer and retrying reader are now identified; high-level three-slot boundaries, per-slot payload schema, checksums/version handling and record round-trip tests remain unknown.'),
  ('lossless_seven_boss_state_storage', False, 'No verified storage allocation and lossless per-Boss codec yet.'),
