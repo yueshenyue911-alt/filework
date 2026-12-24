@@ -1,0 +1,88 @@
+name: Audit Buu Fury GameData extent and save persistence
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/audit-buu-gamedata-persistence.yml"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact sixth-perfect baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/artifact.zip
+          unzip -o work/in/artifact.zip -d work/in/unpacked
+          cp work/in/unpacked/Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba work/in/baseline.gba
+          echo "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102  work/in/baseline.gba" | sha256sum -c -
+          test "$(stat -c %s work/in/baseline.gba)" = 9437184
+          python3 -m pip install --quiet capstone
+      - name: Scan GameData pointers, record boundary and persistence callsites
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct, json, re
+          from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+          from capstone.arm import ARM_INS_BL, ARM_INS_BLX, ARM_OP_IMM
+          b=Path("work/in/baseline.gba").read_bytes()
+          BASE=0x08000000
+          md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
+          targets=[0x03001068,0x03001560,0x03001B0C,0x03001B58,0x03001C00,0x08757A30]
+          out=[]
+          for val in targets:
+            hits=[p for p in range(0,len(b)-3,4) if struct.unpack_from("<I",b,p)[0]==val]
+            out.append(f"===== WORD REFERENCES {val:08X} count={len(hits)} =====")
+            for p in hits:
+              out.append(f"word@{BASE+p:08X}")
+              lo=max(0,p-0x30)&~1; hi=min(len(b),p+0x34)&~1
+              for x in md.disasm(b[lo:hi],BASE+lo):
+                out.append(f"  {x.address:08X}: {x.mnemonic:8} {x.op_str}")
+          # Dump the global pointer block around 0x08757A30.
+          off=0x757A30
+          out.append("\\n===== GLOBAL POINTER BLOCK 08757A30 =====")
+          for i in range(0,0x100,4):
+            w=struct.unpack_from("<I",b,off+i)[0]
+            out.append(f"{0x08757A30+i:08X}: {w:08X}")
+          # Dump initialization and selector functions, plus nearby manager entry points.
+          for start,end,name in [
+            (0x0802E83C,0x0802E97A,"party_menu_constructor"),
+            (0x0802EBBE,0x0802ECDA,"party_menu_navigation_and_refresh"),
+            (0x0802ECEA,0x0802ED7C,"party_menu_event_and_confirm"),
+            (0x0800E900,0x0800F200,"candidate_save_load_core"),
+            (0x0806B600,0x0806B900,"form_and_character_data_tables"),
+            (0x08075700,0x08075B00,"global_state_tables"),
+          ]:
+            out.append(f"\\n===== {name} {start:08X}-{end:08X} =====")
+            for x in md.disasm(b[start-BASE:end-BASE],start):
+              out.append(f"{x.address:08X}: {x.mnemonic:8} {x.op_str}")
+          # List printable save-related strings, if present.
+          out.append("\\n===== SAVE RELATED STRINGS =====")
+          for m in re.finditer(rb"[ -~]{4,}",b):
+            s=m.group().decode("ascii","ignore")
+            if re.search(r"save|load|sram|flash|eeprom|continue|data",s,re.I):
+              out.append(f"{BASE+m.start():08X}: {s[:180]}")
+          Path("work/out/gamedata_persistence_audit.txt").write_text("\\n".join(out)+"\\n")
+          summary={
+            "baseline_sha256":__import__("hashlib").sha256(b).hexdigest(),
+            "record_base_if_global_03001068":"0x03001560",
+            "record_stride":"0x68",
+            "nine_record_end":"0x03001938",
+            "sixteen_record_end":"0x03001C00",
+            "warning":"Address arithmetic alone does not establish allocated extent or save serialization coverage."
+          }
+          Path("work/out/gamedata_persistence_summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          print("audit_lines",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-gamedata-persistence-audit
+          path: work/out/
+          retention-days: 14
