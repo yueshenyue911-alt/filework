@@ -23,10 +23,10 @@ expected_count_loop = bytes.fromhex("b4 10 1c 02 20 00 24 9f 21 00 00 e4 23 68 4
 actual = rom[0x433e:0x4364]
 check("row-count helper is eight-slot scan", actual == expected_count_loop, f"actual={actual.hex()} expected={expected_count_loop.hex()}")
 # Layout arithmetic and per-row placement instructions.
-layout = rom[0x2e8a2:0x2e8c0]
-check("constructor derives row pitch from native available count", layout[:0x1e] == bytes.fromhex("2190 f018 fad8 9000 2830 dd01 2030 9000 9800 3f01 4378 1040 2170 1a0f"), layout.hex())
+layout = rom[0x2e8a4:0x2e8c0]
+check("constructor derives row pitch from native available count", layout == bytes.fromhex("90 21 18 f0 d8 fa 00 90 30 28 01 dd 30 20 00 90 00 98 01 3f 78 43 40 10 70 21 0f 1a"), layout.hex())
 placement = rom[0x2e916:0x2e924]
-check("each native row receives computed Y and advances by pitch", placement == bytes.fromhex("306c 2158 6041 6007 9800 4b84 183f"), placement.hex())
+check("each native row receives computed Y and advances by pitch", placement == bytes.fromhex("6c 30 58 21 41 60 07 60 00 98 84 4b 3f 18"), placement.hex())
 # Object geometry: count at +0x114, array +0x118, 8-byte rows.
 capacity = (0x178 - 0x118) // 8
 check("native item array has only twelve entries", capacity == 12, f"object=0x178 array=0x118 stride=8 capacity={capacity}")
