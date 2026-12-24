@@ -1,0 +1,44 @@
+name: Audit Buu Fury Scene Dispatch and Player Bridge V29
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/audit-buu-scene-player-bridge-v29.yml"
+      - "tools/audit_buu_scene_player_bridge_v29.py"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout analysis workflow
+        uses: actions/checkout@v4
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download pinned baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p baseline upstream
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17678670723/zip" -o /tmp/baseline.zip
+          unzip -o /tmp/baseline.zip -d baseline
+          find baseline -maxdepth 3 -type f -print
+      - name: Checkout pinned disassembly reference
+        run: |
+          git clone https://github.com/siruiusamory-cmyk/buusfury-disasm.git upstream
+          cd upstream
+          git checkout 91d367a9b81de83c80dc8da35f13db6b54696c80
+      - name: Run V29 audit
+        run: python tools/audit_buu_scene_player_bridge_v29.py
+      - name: Upload V29 reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-scene-player-bridge-v29
+          path: out/
+          if-no-files-found: error
