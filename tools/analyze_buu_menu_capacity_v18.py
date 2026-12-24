@@ -36,7 +36,7 @@ source = (source_root / "asm" / "buu.s").read_text(encoding="utf-8", errors="rep
 start = source.find("|sub_0802e83c|")
 end = source.find("|bg_writescroll3|", start)
 body = source[start:end] if start >= 0 and end > start else ""
-norm = re.sub(r"\s+", " ", body)
+compact = re.sub(r"\s+", "", body)
 source_checks = {
     "constructor_source_found": bool(body),
     "constructor_malloc_0x178": "movr0,#0xff" in compact and "addr0,#0x79" in compact,
