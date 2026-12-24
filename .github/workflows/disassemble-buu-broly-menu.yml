@@ -1,0 +1,37 @@
+name: Disassemble Buu Fury menu for Broly selector
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/disassemble-buu-broly-menu.yml"
+      - "tools/disassemble_buu_broly_menu.py"
+
+permissions:
+  contents: read
+
+jobs:
+  disassemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download sixth-perfect baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/baseline.zip
+          unzip -o work/in/baseline.zip -d work/in/unpacked
+          cp "$(find work/in/unpacked -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)" work/in/baseline.gba
+      - name: Disassemble menu and selector windows
+        run: |
+          python3 -m pip install --quiet capstone
+          python3 tools/disassemble_buu_broly_menu.py work/in/baseline.gba work/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-broly-menu-disassembly
+          path: work/out/
+          if-no-files-found: error
+          retention-days: 30
