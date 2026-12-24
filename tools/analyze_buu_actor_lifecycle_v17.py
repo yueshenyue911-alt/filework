@@ -28,6 +28,7 @@ construct8 = read("asm/Object_Construct8.s")
 menu = read("asm/sub_0800273A.s")
 class_tables = read("tools/research/CLASS_TABLES.csv")
 combat = read("docs/COMBAT_RUNTIME.md")
+naming = read("tools/lint/NAMING_LEDGER.csv")
 checks = {
     "baseline_sha256": sha == expected,
     "baseline_size": len(rom) == expected_size,
@@ -38,6 +39,7 @@ checks = {
     "menu_handler_calls_secondary_refresh": "BL       |loc_0801064C|" in menu,
     "controller_class_table_08049504_present": "0x08049504,,,,,12,0x08049534" in class_tables,
     "combat_runtime_reference_present": "0x08012A3C..0x08012A7C" in combat and "0x0800FA2A" in combat,
+    "enemy_damage_class_not_mislabeled_player": "0x0804C484" in combat and "enemy constructor's init body" in naming,
 }
 gates = [
     {"name": k, "passed": bool(v)} for k, v in checks.items()
@@ -82,6 +84,6 @@ lines.extend(["", "## Blocking gates"])
 for g in gates:
     if not g["passed"]:
         lines.append("- [BLOCKED] " + g["name"] + " — " + g.get("detail", ""))
-lines.extend(["", "No ROM bytes were modified. The source reference image differs from the sixth-perfect baseline; source findings are leads only."])
+lines.extend(["", "Combat note: class 0x0804C484 is installed by the enemy constructor; its Battle_ApplyDamage slot is a victim damage path, not proof of the player Actor class.", "", "No ROM bytes were modified. The source reference image differs from the sixth-perfect baseline; source findings are leads only."])
 (out / "ACTOR_LIFECYCLE_V17.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 print("\n".join(lines))
