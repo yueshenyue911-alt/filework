@@ -1,0 +1,118 @@
+name: Repair Buu Fury 7-character menu layout
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/repair-buu-seven-role-menu.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the original and seven-character ROMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "default.gba" --dir roms
+          gh release download 2 --repo "${GITHUB_REPOSITORY}" --pattern "7.gba" --dir roms
+      - name: Apply bounded menu-layout repair
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          src = Path("roms/7.gba").read_bytes()
+          base = Path("roms/default.gba").read_bytes()
+          b = bytearray(src)
+
+          # Verified layout:
+          # menu rows begin at +0x118, 16 rows * 8 bytes end at +0x198.
+          # The old selected-index field was at +0x160 (after 9 rows).
+          # The original menu object was 0x178; the candidate had 0x198,
+          # which fits rows only. Reserve the old 0x18-byte tail after
+          # moving selected-index to +0x198: total object size 0x1B0.
+          assert len(src) == 9437184 and len(base) == len(src)
+          assert src[0x2e84a:0x2e84c] == bytes.fromhex("99 30")
+          assert src[0x7bda7c:0x7bda80] == bytes.fromhex("0b 20 40 01")
+          assert src[0x7bdb58:0x7bdb5a] == bytes.fromhex("0b b0")
+          assert src[0x7bddc6:0x7bddc6+12] == b"\\xff"*12
+
+          # 1) Allocate 0x1B0 instead of 0x198.
+          b[0x2e84a:0x2e84c] = bytes.fromhex("b1 30")
+
+          # 2) Read the selected index after the 16-row array, at +0x198.
+          #    0x66 << 2 = 0x198; same two-instruction footprint.
+          b[0x7bda7c:0x7bda80] = bytes.fromhex("66 20 80 00")
+
+          # 3) After appending the seven virtual rows, initialize the new
+          #    selected-index field at menu+0x198, then execute the original
+          #    stack epilogue and return.
+          #    Replace the old "add sp,#0x2c" with a branch to a free code cave.
+          b[0x7bdb58:0x7bdb5a] = bytes.fromhex("35 e1")
+          stub = bytes.fromhex("66 20 80 00 00 21 21 50 0b b0 c3 e6")
+          b[0x7bddc6:0x7bddc6+len(stub)] = stub
+
+          out = bytes(b)
+          Path("DragonBallZ_BuusFury_7_FIXED_CANDIDATE.gba").write_bytes(out)
+
+          # Structural assertions for the new object layout.
+          rows_start = 0x118
+          row_count = 16
+          rows_end = rows_start + row_count * 8
+          selected_index = 0x198
+          object_size = 0x1b0
+          assert rows_end == selected_index
+          assert selected_index + 4 <= object_size
+          assert object_size == 0x1b0
+          assert out[0x2e84a:0x2e84c] == bytes.fromhex("b1 30")
+          assert out[0x7bda7c:0x7bda80] == bytes.fromhex("66 20 80 00")
+          assert out[0x7bdb58:0x7bdb5a] == bytes.fromhex("35 e1")
+          assert out[0x7bddc6:0x7bddc6+len(stub)] == stub
+
+          # Native nine-record loader code must remain byte-identical.
+          for off, size in [(0x42fc, 0x80), (0x4850, 0x80), (0x48ec, 0x80)]:
+              assert out[off:off+size] == src[off:off+size]
+              assert out[off:off+size] == base[off:off+size]
+
+          changed = [i for i,(x,y) in enumerate(zip(src,out)) if x!=y]
+          expected = set(range(0x2e84a,0x2e84c)) | set(range(0x7bda7c,0x7bda80)) | set(range(0x7bdb58,0x7bdb5a)) | set(range(0x7bddc6,0x7bddc6+len(stub)))
+          assert set(changed) == expected, (len(changed), len(expected))
+
+          report = [
+              "Dragon Ball Z: Buu's Fury — seven-character menu-layout repair candidate",
+              "",
+              "Status: STATIC CHECKS PASSED; NOT YET GAMEPLAY-VERIFIED",
+              f"Input SHA256: {hashlib.sha256(src).hexdigest()}",
+              f"Output SHA256: {hashlib.sha256(out).hexdigest()}",
+              f"ROM size: {len(out)} bytes",
+              "",
+              "Applied changes:",
+              "- Menu object allocation: 0x198 -> 0x1B0 bytes.",
+              "- Selected-index field: menu+0x160 -> menu+0x198.",
+              "- Added a post-row-build initializer for menu+0x198.",
+              "- The seven virtual rows remain at menu+0x118 with 8-byte stride.",
+              "",
+              f"Row-array end: {rows_end:#x}",
+              f"Selected-index offset: {selected_index:#x}",
+              f"Menu object size: {object_size:#x}",
+              f"Changed bytes: {len(changed)} (only the four intended patch regions).",
+              "Native record-loader windows at 0x42FC, 0x4850 and 0x48EC are unchanged.",
+              "",
+              "Important: this is a targeted static repair candidate. A real GBA/emulator test is still required for original-party switching, all seven new characters, facing/animation, and save/load round trips."
+          ]
+          Path("repair-report.txt").write_text("\\n".join(report)+"\\n", encoding="utf-8")
+          print("\\n".join(report))
+          PY
+      - name: Upload candidate ROM and repair report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbz-buu-fury-seven-character-fixed-candidate
+          path: |
+            DragonBallZ_BuusFury_7_FIXED_CANDIDATE.gba
+            repair-report.txt
+          if-no-files-found: error
+          retention-days: 14
