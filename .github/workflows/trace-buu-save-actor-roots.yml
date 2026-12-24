@@ -1,0 +1,40 @@
+name: Focused Buu Fury save and player Actor root trace
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/trace-buu-save-actor-roots.yml"
+      - "tools/trace_buu_save_actor_roots.py"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify sixth-perfect baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/in work/out
+          curl -fL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17678670723/zip" -o work/in/base.zip
+          unzip -o work/in/base.zip -d work/in/unpacked
+          cp "$(find work/in/unpacked -type f -name 'Dragon_Ball_Z_Buus_Fury_xp_gear_level1.gba' -print -quit)" work/in/base.gba
+          echo "dfaf367e4b7634a019678c498b30d82c15e15c5e8a0cb1d97ad8fac334e73102  work/in/base.gba" | sha256sum -c -
+      - name: Fetch pinned disassembly
+        run: |
+          set -euo pipefail
+          git init work/source
+          git -C work/source remote add origin https://github.com/siruiusamory-cmyk/buusfury-disasm.git
+          git -C work/source fetch --depth 1 origin 91d367a9b81de83c80dc8da35f13db6b54696c80
+          git -C work/source checkout --detach FETCH_HEAD
+          test "$(git -C work/source rev-parse HEAD)" = "91d367a9b81de83c80dc8da35f13db6b54696c80"
+      - name: Trace save and actor cross-references
+        run: python3 tools/trace_buu_save_actor_roots.py work/in/base.gba work/source work/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buu-fury-focused-save-actor-crossref
+          path: work/out/
+          retention-days: 30
