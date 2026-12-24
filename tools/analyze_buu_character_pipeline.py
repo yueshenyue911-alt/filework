@@ -213,7 +213,7 @@ object_factory_checks = {
  'event_callback_loads_record_index_from_entry_plus_8': 'ldr      r1, [r0, #8]' in record_sources['record_object_factory_caller'].lower(),
  'object_vtable_pointer_0x4920c_present_in_baseline': baseline_signature_checks.get('record_object_vtable_literal_0x174D0', False),
  'callback_shared_by_two_class_dispatch_tables': '0x08049758,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', '') and '0x0804AC88,8,0x20,0x08015516' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
- 'vtable_method0_is_child_list_release': 'ldr      r0, [r5, #4]' in record_sources['record_object_vtable_method0'].lower() and 'ldr      r0, [r0, #8]' in record_sources['record_object_vtable_method0'].lower() and 'inc_0x046118_0x049114| + 0x98c' in record_sources['record_object_vtable_method0'].lower(),
+ 'vtable_method0_is_child_list_release': 'ldr      r0, [r5, #4]' in record_sources['record_object_vtable_method0'].lower() and 'ldr      r0, [r0, #4]' in record_sources['record_object_vtable_method0'].lower() and 'inc_0x046118_0x049114| + 0x98c' in record_sources['record_object_vtable_method0'].lower(),
  'vtable_method0_matches_class_table_slot_zero': '0x0804920C,0,0x00,0x08006618' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
  'allocates_0x12c_byte_object': 'mov      r0, #0xff' in record_sources['record_object_constructor'].lower() and 'add      r0, #0x2d' in record_sources['record_object_constructor'].lower(),
  'stores_record_index_in_object': 'str      r4, [r1, #0x14]' in record_sources['record_object_constructor'].lower(),
