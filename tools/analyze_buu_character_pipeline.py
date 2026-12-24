@@ -201,7 +201,7 @@ eeprom_transfer_checks = {
  'writer_caller_invokes_full_image_path': 'bl       |irq_writemaster2|' in all_asm_text,
  'read_retry_calls_block_reader': 'bl       |sub_08040b24|' in all_asm_text,
  'block_reader_calls_eeprom_read': 'bl       |loc_0804092c|' in all_asm_text,
- 'init_path_prepares_manager_before_transfer': 'bl       |sub_0803f1b8|' in all_asm_text,
+ 'init_path_prepares_manager_before_transfer': 'inc_0x03d784_0x041118| + 0x1a34' in all_asm_text,
 }
 eeprom_io_checks = {
  'write_path_present': 'loc_080407e8' in record_sources['eeprom_write'].lower(),
