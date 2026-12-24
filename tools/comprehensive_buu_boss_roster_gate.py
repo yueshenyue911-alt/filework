@@ -14,22 +14,20 @@ for label,tool in [("roster architecture",root/"tools/audit_buu_boss_roster_arch
     dest=out/label.replace(" ","_")
     p=subprocess.run([sys.executable,str(tool),str(rom),str(dest)],capture_output=True,text=True)
     add(label,p.returncode==0,(p.stdout+"\n"+p.stderr)[-10000:])
-required={
- "boss_character_data":["Broly","Evil Buu","Majin Buu","Kid Buu","Super Buu","Dabura","Super Janemba"],
- "virtual_roster_mapper":["virtual_id","record_index","sidecar_index"],
- "boss_state_codec":["serialize","deserialize","round_trip"],
- "menu_scroll_and_labels":["visible_rows","scroll_offset","label"],
- "party_switch_regression":["native_party_switch","confirm","up","down"],
- "rom_builder":["build_buu_boss_roster.py"]}
-all_text=[]
-for p in root.rglob("*"):
-    if p.is_file() and p.suffix.lower() in {".py",".json",".yaml",".yml",".asm",".s",".c",".h",".txt"}:
-        try: all_text.append((str(p.relative_to(root)),p.read_text(errors="ignore")))
-        except Exception: pass
-joined="\n".join(x[1] for x in all_text)
-for group,needles in required.items():
-    missing=[n for n in needles if n.lower() not in joined.lower()]
-    add("implementation input: "+group,not missing,"missing="+repr(missing) if missing else "found")
+# Exact-path inventory avoids counting audit prose or this gate itself as implementation.
+required_paths={
+ "seven_boss_data":"assets/buu_boss/roster.json",
+ "seven_boss_sprite_resources":"assets/buu_boss/sprites/",
+ "virtual_roster_mapper":"tools/buu_boss_virtual_roster.py",
+ "lossless_boss_state_codec":"tools/buu_boss_state_codec.py",
+ "three_slot_save_load_tests":"tests/test_buu_boss_save_roundtrip.py",
+ "native_party_switch_regression_tests":"tests/test_buu_native_party_switch.py",
+ "deterministic_rom_builder":"tools/build_buu_boss_roster.py"}
+for name,rel in required_paths.items():
+    p=root/rel
+    present=p.is_file() if not rel.endswith("/") else p.is_dir()
+    add("implementation source: "+name,present,rel if present else "missing "+rel)
+# The candidate tested by the user cannot be compared byte-for-byte because it is not present.
 add("reproducible faulty candidate ROM available",False,"No byte-identical seven-Boss candidate ROM or matching build source was found in repository inputs.")
 add("independent seven-Boss save data fits proven storage",False,"No lossless codec plus verified per-slot storage layout and read/write round-trip evidence exists.")
 add("native party switch regression can be compared against faulty candidate",False,"The failing user-tested ROM is not available in GitHub; only the sixth-perfect baseline is verified.")
