@@ -77,8 +77,28 @@ bosses = [
  {'name':'达普拉','sprite_index':63,'sprite_struct_rom':'0x06AB24C'},
  {'name':'超级邪念波','sprite_index':144,'sprite_struct_rom':'0x06AF0BC'},
 ]
+source_map = {str(p.relative_to(source_root)): data for p, data in files}
+runtime_refresh_sources = {
+ 'menu_return_handler': source_map.get('asm/sub_0800273A.s', ''),
+ 'resource_update_primary': source_map.get('asm/loc_0801064C.s', ''),
+ 'resource_update_secondary': source_map.get('asm/loc_08010692.s', ''),
+ 'alternate_refresh_entry': source_map.get('asm/sub_0801058A.s', ''),
+}
+runtime_refresh_checks = {
+ 'menu_builder_call': 'sub_0802e83c' in runtime_refresh_sources['menu_return_handler'].lower(),
+ 'active_record_stride': '0x68' in runtime_refresh_sources['menu_return_handler'].lower(),
+ 'primary_descriptor_refresh': 'loc_0800edf8' in runtime_refresh_sources['menu_return_handler'].lower(),
+ 'secondary_descriptor_refresh': 'loc_0801064c' in runtime_refresh_sources['menu_return_handler'].lower(),
+ 'secondary_refresh_uses_record_14': '[r5, #0x14]' in runtime_refresh_sources['resource_update_primary'].lower(),
+ 'paired_refresh_routine': 'loc_0800edf8' in runtime_refresh_sources['resource_update_secondary'].lower() and 'loc_0801064c' in runtime_refresh_sources['resource_update_secondary'].lower(),
+}
+runtime_refresh_chain_verified = all(runtime_refresh_checks.values())
 source_image_sha = '940ad5f01db4465b8877dfe739510cbf34f4ea3d390f3df13519808bc36f059e'
 verified_findings = [
+ {'area':'post-menu active-character resource refresh','sites':['0x0800273A','0x0800EDF8','0x0801064C','0x08010692'],
+  'evidence':'The menu return handler calls the roster menu builder. On return status 2 it resolves the active record using 0x68 stride, reads record +0x14, then updates primary and secondary resource descriptors through loc_0800EDF8 and loc_0801064C. loc_08010692 performs the paired resource refresh for an explicitly supplied record.',
+  'source_checks':runtime_refresh_checks,
+  'confidence':'source-static control-flow evidence; upstream reference ROM SHA differs from the user baseline'},
  {'area':'Stats_LoadRecord caller sites','sites':['0x080042FC','0x08004850','0x080048EC','0x08021950 (two calls)'],
   'evidence':'Three sites loop over nine 0x68-byte records and call Stats_LoadRecord. The 0x08021950 path loads two temporary records for a pair comparison. The upstream naming ledger records five call instructions total.',
   'confidence':'static source evidence only; upstream reference ROM SHA differs from the user baseline'},
@@ -93,6 +113,7 @@ verified_findings = [
   'confidence':'static source evidence only; verify bytes against the baseline before patching'},
 ]
 gates = [
+ ('upstream_post_menu_resource_refresh_chain', runtime_refresh_chain_verified, json.dumps(runtime_refresh_checks, ensure_ascii=False)),
  ('verified_baseline_identity', sha == expected, sha),
  ('verified_baseline_size', len(rom) == expected_size, str(len(rom))),
  ('upstream_disassembly_checkout', bool(files), str(len(files)) + ' source/document files scanned'),
@@ -139,6 +160,14 @@ for b in bosses:
     if b.get('caveat'):
         line += '；注意：' + b['caveat']
     md.append(line)
+md.extend(['', '## 菜单返回后的角色资源刷新链'])
+md.extend([
+ '- sub_0800273A 调用 sub_0802E83C 处理角色菜单；返回状态为 2 时读取活动角色记录。',
+ '- 活动记录按 0x68 步长定位，读取 +0x14 作为角色描述表索引。',
+ '- 随后调用 loc_0800EDF8 和 loc_0801064C 更新两组角色资源引用；loc_08010692 也对传入记录执行成对资源刷新。',
+ '- 本轮源文件静态检查：' + json.dumps(runtime_refresh_checks, ensure_ascii=False),
+ '- 这些是上游源码结构证据，不代表已在第六次完美版中逐字节验证。',
+])
 md.extend(['', '## 已确认的角色数据加载证据'])
 md.extend([
  '- Stats_LoadRecord 位于上游反汇编的 0x0801339C；记录首字节参与模板选择，不能把虚拟菜单 ID 直接当模板 ID。',
