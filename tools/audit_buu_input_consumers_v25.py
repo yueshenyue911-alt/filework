@@ -14,7 +14,14 @@ def u32(a): return struct.unpack_from("<I",rom,a-base)[0]
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
 
 # Descriptor roots are addresses of 4-word tables whose first word is g_KeyState.
-descriptor_pointer_offsets={0x087B5B80:8,0x086B801C:0,0x086B8284:0,0x086B82DC:0,0x086B87FC:0,\n                  0x087591B8:0,0x0875930C:0,0x08732360:0,0x08732374:0,0x087325F8:0}\ndescriptor_addrs=[]\ndescriptor_values={}\nfor a,pointer_offset in descriptor_pointer_offsets.items():\n    if base<=a+pointer_offset<base+len(rom)-16 and u32(a+pointer_offset)==0x03003300:\n        descriptor_addrs.append(a)\n        descriptor_values[f"0x{a:08X}"]={"key_state_pointer_offset":f"+0x{pointer_offset:X}","words":[f"0x{u32(a+i*4):08X}" for i in range(4)]}
+descriptor_pointer_offsets={0x087B5B80:8,0x086B801C:0,0x086B8284:0,0x086B82DC:0,0x086B87FC:0,
+                  0x087591B8:0,0x0875930C:0,0x08732360:0,0x08732374:0,0x087325F8:0}
+descriptor_addrs=[]
+descriptor_values={}
+for a,pointer_offset in descriptor_pointer_offsets.items():
+    if base<=a+pointer_offset<base+len(rom)-16 and u32(a+pointer_offset)==0x03003300:
+        descriptor_addrs.append(a)
+        descriptor_values[f"0x{a:08X}"]={"key_state_pointer_offset":f"+0x{pointer_offset:X}","words":[f"0x{u32(a+i*4):08X}" for i in range(4)]}
 
 # Find PC-relative loads of a descriptor pointer.
 loads=[]
@@ -111,5 +118,8 @@ for c in consumers:
     lines += ["- "+x["address"]+": "+x["mnemonic"]+" "+x["operands"] for x in c["instructions"][:32]]
 lines += ["","## Interpretation"]+["- "+x for x in result["interpretation"]]
 lines += ["","No ROM bytes were modified."]
-(out/"INPUT_CONSUMERS_V25.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-print("\n".join(lines))
+(out/"INPUT_CONSUMERS_V25.md").write_text("
+".join(lines)+"
+",encoding="utf-8")
+print("
+".join(lines))
