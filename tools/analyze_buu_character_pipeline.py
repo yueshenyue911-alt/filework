@@ -255,7 +255,7 @@ player_refresh_checks = {
  'handler_calls_primary_resource_refresh': 'bl       |loc_0800edf8|' in player_refresh_sources['handler'].lower(),
  'handler_calls_secondary_resource_refresh': 'bl       |loc_0801064c|' in player_refresh_sources['handler'].lower(),
  'primary_refresh_updates_descriptor_and_sprite_buffer': 'str      r0, [r4, #0x3c]' in player_refresh_sources['primary_refresh'].lower() and 'bl       |loc_0801183e|' in player_refresh_sources['primary_refresh'].lower(),
- 'secondary_refresh_uses_record_descriptor_index_14': 'ldrb     r0, [r5, #0x14]' in player_refresh_sources['secondary_refresh'].lower() and 'str      r0, [r6, #0x2c]' not in player_refresh_sources['secondary_refresh'].lower(),
+ 'secondary_refresh_uses_record_descriptor_index_14': 'ldrb     r0, [r5, #0x14]' in player_refresh_sources['secondary_refresh'].lower() and 'str      r0, [r6, #0x2c]' in player_refresh_sources['secondary_refresh'].lower(),
  'paired_refresh_calls_both_resource_refreshers': 'bl       |loc_0800edf8|' in player_refresh_sources['paired_refresh'].lower() and 'bl       |loc_0801064c|' in player_refresh_sources['paired_refresh'].lower(),
  'handler_class_table_entry_is_present': '0x08049504,,,,,12,0x08049534,sub_0800273A@0800278A' in source_map.get('tools/research/CLASS_TABLES.csv', ''),
 }
