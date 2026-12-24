@@ -38,10 +38,10 @@ for i in range(24):
 
 # Check the constructor's allocation, global registration, and initialization call.
 checks={
- "factory_allocates_0x240": rom[0x104F8:0x104FC].hex()=="8021",
+ "factory_allocates_0x240": rom[0x104FE:0x10502].hex()=="09208001",
  "class_table_literal": class_table==0x0804E1B4,
  "global_player_object_pointer": global_ptr==0x03001C34,
- "factory_calls_record_select_indexed_15": bytes.fromhex("0f21") in rom[0x10534:0x1053A],
+ "factory_calls_record_select_indexed_15": rom[0x1053A:0x1053C].hex()=="0f21",
 }
 result={
  "status":"PLAYER_OBJECT_CLASS_TABLE_RESOLVED_STATIC_AUDIT_ONLY",
