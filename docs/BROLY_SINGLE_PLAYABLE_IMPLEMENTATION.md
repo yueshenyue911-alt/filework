@@ -99,3 +99,10 @@ The table entries are concrete and useful:
 The factory at `0x080104F2` allocates `0x240` bytes when passed a null object, calls `loc_080109AA`, installs class table `0x0804E1B4`, creates a 0x10-byte child, invokes `loc_0800ED18`, then selects object dispatch entry 15. The helper `loc_080109AA` allocates `9 * 64` bytes when its first argument is null and continues into `sub_080109C8`; that continuation stores the created object through a PC-relative global and, when a non-null context is supplied, resolves a resource descriptor using a record index and stride 0x68. The exact global literal must be resolved from baseline bytes before assigning it the name `0x03001C34`.
 
 This is a stronger description of the object framework, but still not enough to claim the object is the only player controller. Movement and collision callbacks, the scene's ownership of the object, battle handoff, and death/reconstruction remain open. The 36-slot audit is static analysis, not a playable ROM.
+
+
+## 2026-12-24: retract unproven global-pointer identification
+
+The 36-slot artifact still carried an old check that read the literal at `0x08010B6C` and labeled its value `0x03001C34` as the player-object global. That identification is not established by the factory's own `sub_080109C8` store, whose PC-relative literal has not yet been resolved against the baseline. The audit has been corrected to report the factory global as unresolved and no longer treats `0x03001C34` as a verified player pointer. The address `0x03001C34` is present in other scene code, but that is insufficient to assign ownership.
+
+The earlier summary's statement that the factory registers the object specifically at `0x03001C34` should therefore be treated as retracted pending direct literal/caller validation. This correction does not change the confirmed 36-entry class-table address or the 0x240-byte allocation.
