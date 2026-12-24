@@ -2,6 +2,10 @@ name: Extract Buu's Fury character assets
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/extract-buu-character-assets.yml'
+      - 'tools/buu_asset_extract_trigger.txt'
 
 permissions:
   actions: read
