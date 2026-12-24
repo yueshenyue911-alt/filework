@@ -19,6 +19,15 @@ baseline_signatures = {
  'alternate_record_refresh_0x1058A': (0x1058A, '10b58068682301785943'),
  'secondary_resource_refresh_0x1064C': (0x1064C, '70b5016880225258'),
  'resource_handle_setter_0x1183E': (0x1183E, '38b5c1818189'),
+ 'stats_load_record_0x1339C': (0x1339C, '30b44a8812041214151cc2821623c45e'),
+ 'stats_template_dispatch_0x1341C': (0x1341C, '7c4bc82a04dd092292019a18926904e0'),
+ 'record_loader_loop_0x42FC': (0x42FC, 'f8b5051c00218b4a44f012ff00249f26894ff600e0000019'),
+ 'record_loader_loop_0x4850': (0x4850, 'e42100200851452040019f26f60021186822a019a04b42f0'),
+ 'record_loader_loop_0x48EC': (0x48EC, '321c0021281c44f01bfc00249f267c4ff600e00000194000'),
+ 'paired_resource_refresh_0x10692': (0x10692, 'f8b5041c087d534f0d1c43001818c000'),
+ 'eeprom_write_block_0x40868': (0x40868, '70b5a2b00d1c0004030c034800688088834205d3014844e0'),
+ 'eeprom_read_block_0x4092C': (0x4092C, 'f0b5acb00d1c0004010c1206170e034800688088814205d3'),
+ 'eeprom_descriptor_selector_0x407A0': (0x407A0, '00b50004000c0022042807d101490248'),
 }
 baseline_signature_checks = {
  name: rom[offset:offset + len(bytes.fromhex(signature))] == bytes.fromhex(signature)
