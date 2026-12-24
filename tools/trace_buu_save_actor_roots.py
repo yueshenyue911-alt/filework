@@ -26,7 +26,7 @@ def refs_for(pattern):
 
 def callers(symbol):
     escaped=re.escape(symbol)
-    rx=re.compile(r"\bBL\s+\|"+escaped+r"\\|",re.I)
+    rx=re.compile(r"\bBL\s+\|"+escaped+r"\|",re.I)
     result=[]
     for p,data in sources.items():
         lines=data.splitlines()
@@ -68,6 +68,7 @@ for n,line in enumerate(ledger_text.splitlines(),1):
 
 summary={
  "status":"FOCUSED_TRACE_COMPLETE_NEEDS_SEMANTIC_ROOT",
+ "caller_regex":"Literal pipe-delimited BL target matching; previous pattern overmatched unrelated assembly lines.",
  "baseline_sha256":sha,
  "baseline_identity_passed":sha==expected,
  "baseline_size":len(rom),
