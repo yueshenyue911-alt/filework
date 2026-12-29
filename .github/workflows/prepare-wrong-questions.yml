@@ -1,0 +1,25 @@
+name: Prepare wrong-question source
+on:
+  push:
+    paths:
+      - ".github/workflows/prepare-wrong-questions.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  fetch-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source PDF from release
+        run: |
+          mkdir -p work
+          curl -fL "https://github.com/yueshenyue911-alt/filework/releases/download/1.00/2.pdf" -o work/2.pdf
+          file work/2.pdf
+          test "$(head -c 4 work/2.pdf)" = "%PDF"
+      - name: Upload source PDF for extraction
+        uses: actions/upload-artifact@v4
+        with:
+          name: wrong-question-source
+          path: work/2.pdf
+          retention-days: 3
