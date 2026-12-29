@@ -45,15 +45,29 @@ for cat,sub,ex,start,wanted in exercises:
         while clean and not clean[-1]: clean.pop()
         # PDF text extraction may isolate a printed blank line. Join it to the next
         # text line so the blank remains inline rather than forcing a new paragraph.
-        merged=[]; pending=''
+        merged=[]; pending=''; join_next=False
         for ss in clean:
             if re.fullmatch(r'[_＿]{1,}',ss):
-                pending += ss
+                if merged and merged[-1]:
+                    merged[-1] += ss
+                    join_next=True
+                else:
+                    pending += ss
             elif ss:
-                merged.append(pending+ss); pending=''
+                if pending:
+                    merged.append(pending+ss); pending=''
+                elif join_next and merged:
+                    merged[-1] += ss
+                    join_next=False
+                else:
+                    merged.append(ss)
             else:
-                if pending: merged.append(pending); pending=''
+                if pending:
+                    if merged: merged[-1] += pending
+                    else: merged.append(pending)
+                    pending=''
                 merged.append('')
+                join_next=False
         if pending:
             if merged: merged[-1] += pending
             else: merged.append(pending)
