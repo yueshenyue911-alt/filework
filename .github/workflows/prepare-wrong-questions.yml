@@ -27,5 +27,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: corrected-wrong-questions
-          path: work/错题集.pdf
+          path: |
+            work/错题集.pdf
+            work/2.pdf
           retention-days: 7
