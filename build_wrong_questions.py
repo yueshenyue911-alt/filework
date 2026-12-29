@@ -81,7 +81,7 @@ if len(allq)!=64: raise SystemExit(f'Count mismatch: {len(allq)}')
 pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
 def render_text(value):
     escaped=html.escape(value)
-    return re.sub(r'[_＿]{1,}', lambda m: '<u>' + ('&nbsp;' * max(2, len(m.group(0)))) + '</u>', escaped)
+    return re.sub(r'[_＿]{1,}', lambda m: '<u>' + ('&nbsp;' * max(2, min(6, len(m.group(0))))) + '</u>', escaped)
 styles={
  'title':ParagraphStyle('title',fontName='STSong-Light',fontSize=22,leading=29,alignment=TA_CENTER,spaceAfter=17),
  'cat':ParagraphStyle('cat',fontName='STSong-Light',fontSize=15,leading=21,spaceBefore=10,spaceAfter=7,keepWithNext=True),
