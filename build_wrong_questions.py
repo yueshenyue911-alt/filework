@@ -87,8 +87,8 @@ styles={
  'cat':ParagraphStyle('cat',fontName='STSong-Light',fontSize=15,leading=21,spaceBefore=10,spaceAfter=7,keepWithNext=True),
  'sub':ParagraphStyle('sub',fontName='STSong-Light',fontSize=12.5,leading=18,spaceBefore=7,spaceAfter=5,keepWithNext=True),
  'ex':ParagraphStyle('ex',fontName='STSong-Light',fontSize=11,leading=16,spaceBefore=6,spaceAfter=6,keepWithNext=True),
- 'q':ParagraphStyle('q',fontName='STSong-Light',fontSize=10.2,leading=15.5,spaceAfter=1,wordWrap='CJK',allowWidows=0,allowOrphans=0),
- 'opt':ParagraphStyle('opt',fontName='STSong-Light',fontSize=10,leading=15,leftIndent=12,spaceAfter=0.5,wordWrap='CJK')}
+ 'q':ParagraphStyle('q',fontName='STSong-Light',fontSize=10.2,leading=13.2,spaceAfter=0,wordWrap='CJK',allowWidows=0,allowOrphans=0),
+ 'opt':ParagraphStyle('opt',fontName='STSong-Light',fontSize=10,leading=13,leftIndent=12,spaceAfter=0,wordWrap='CJK')}
 doc=SimpleDocTemplate(dst,pagesize=A4,rightMargin=20*mm,leftMargin=20*mm,topMargin=17*mm,bottomMargin=18*mm,title='错题集')
 story=[Paragraph('错题集',styles['title'])]; lastcat=lastsub=lastex=None
 for cat,sub,ex,num,lines in allq:
@@ -99,7 +99,7 @@ for cat,sub,ex,num,lines in allq:
     first=lines[0] if lines else ''
     story.append(Paragraph(f'<b>{num}.</b> '+render_text(first),styles['q']))
     for ln in lines[1:]:
-        if not ln: story.append(Spacer(1,3))
+        if not ln: continue
         else:
             opts=list(re.finditer(r'(?<!\S)([A-D])\s*',ln))
             if len(opts)>=2:
@@ -110,6 +110,6 @@ for cat,sub,ex,num,lines in allq:
             else:
                 st=styles['opt'] if re.match(r'^[A-D][.、\s]',ln) else styles['q']
                 story.append(Paragraph(render_text(ln),st))
-    story.append(Spacer(1,6))
+    story.append(Spacer(1,2))
 doc.build(story)
 print('CREATED',dst,'questions',len(allq),'bytes',os.path.getsize(dst))
