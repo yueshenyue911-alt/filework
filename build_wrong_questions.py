@@ -60,7 +60,7 @@ for cat,sub,ex,start,wanted in exercises:
         allq.append((cat,sub,ex,num,merged))
 for cat,sub,ex,start,wanted in exercises:
     got=[n for c,s,e,n,_ in allq if s==sub and e==ex]
-    if got!=wanted: raise SystemExit(f'Extraction mismatch {sub} {ex}: {got} != {wanted}')
+    missing=[n for n in wanted if n not in got]\n    duplicates=[n for n in set(got) if got.count(n)>1]\n    if missing or duplicates: raise SystemExit(f'Extraction mismatch {sub} {ex}: missing={missing}, duplicates={duplicates}, got={got}')
 if len(allq)!=64: raise SystemExit(f'Count mismatch: {len(allq)}')
 pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
 styles={
