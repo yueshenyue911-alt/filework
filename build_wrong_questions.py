@@ -47,7 +47,7 @@ for cat,sub,ex,start,wanted in exercises:
         # text line so the blank remains inline rather than forcing a new paragraph.
         merged=[]; pending=''
         for ss in clean:
-            if re.fullmatch(r'[_＿]{2,}',ss):
+            if re.fullmatch(r'[_＿]{1,}',ss):
                 pending += ss
             elif ss:
                 merged.append(pending+ss); pending=''
@@ -63,6 +63,9 @@ for cat,sub,ex,start,wanted in exercises:
     missing=[n for n in wanted if n not in got]\n    duplicates=[n for n in set(got) if got.count(n)>1]\n    if missing or duplicates: raise SystemExit(f'Extraction mismatch {sub} {ex}: missing={missing}, duplicates={duplicates}, got={got}')
 if len(allq)!=64: raise SystemExit(f'Count mismatch: {len(allq)}')
 pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
+def render_text(value):
+    escaped=html.escape(value)
+    return re.sub(r'[_＿]{1,}', lambda m: '<u>' + ('&nbsp;' * max(2, len(m.group(0)))) + '</u>', escaped)
 styles={
  'title':ParagraphStyle('title',fontName='STSong-Light',fontSize=22,leading=29,alignment=TA_CENTER,spaceAfter=17),
  'cat':ParagraphStyle('cat',fontName='STSong-Light',fontSize=15,leading=21,spaceBefore=10,spaceAfter=7,keepWithNext=True),
@@ -78,7 +81,7 @@ for cat,sub,ex,num,lines in allq:
     if ex!=lastex: story.append(Paragraph(f'练习{ex}',styles['ex'])); lastex=ex
     # Keep question number and its first text line in the same paragraph.
     first=lines[0] if lines else ''
-    story.append(Paragraph(f'<b>{num}.</b> '+html.escape(first),styles['q']))
+    story.append(Paragraph(f'<b>{num}.</b> '+render_text(first),styles['q']))
     for ln in lines[1:]:
         if not ln: story.append(Spacer(1,3))
         else:
@@ -87,10 +90,10 @@ for cat,sub,ex,num,lines in allq:
                 for oi,m in enumerate(opts):
                     ee=opts[oi+1].start() if oi+1<len(opts) else len(ln)
                     piece=ln[m.start():ee].strip()
-                    story.append(Paragraph(html.escape(piece),styles['opt']))
+                    story.append(Paragraph(render_text(piece),styles['opt']))
             else:
                 st=styles['opt'] if re.match(r'^[A-D][.、\s]',ln) else styles['q']
-                story.append(Paragraph(html.escape(ln),st))
+                story.append(Paragraph(render_text(ln),st))
     story.append(Spacer(1,6))
 doc.build(story)
 print('CREATED',dst,'questions',len(allq),'bytes',os.path.getsize(dst))
