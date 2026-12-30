@@ -52,7 +52,7 @@ for category,section,ex,sp,sy,wanted in sets:
   for b in D[pi].get_text('blocks'):
    x0,y0,x1,y1,txt=b[:5]
    m=re.match(r'^(\d{1,2})[.．、]',' '.join(txt.split()))
-   if m and x0>=90 and ymin<=y0<ymax:
+   if m and x0>=70 and ymin<=y0<ymax:
     starts.append((pi,float(y0),int(m.group(1))))
  starts.sort()
  # Validate each requested number is present exactly once within the exercise.
