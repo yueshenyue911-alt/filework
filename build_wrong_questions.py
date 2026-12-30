@@ -92,25 +92,28 @@ for category,section,ex,sp,sy,wanted in sets:
   segments.append((category,section,ex,qn,slices))
 expected=sum(len(x[5]) for x in sets)
 if len(segments)!=expected: raise RuntimeError(f'Question count mismatch: {len(segments)} vs {expected}')
-# Pack source crops in reading order. If a crop does not fit, split it at the
-# available page boundary instead of leaving a large unused bottom area.
-W,H=595.5,842.0; left=60; top=40; bottom=40; gap=4
+# Pack complete source slices only. Never cut a slice at an arbitrary output-page
+# boundary: that was causing the first/last lines of questions to be clipped.
+W,H=595.5,842.0; left=60; top=36; bottom=36; gap=3
+capacity=H-top-bottom
 out=fitz.open(); page=out.new_page(width=W,height=H); y=top
 for category,section,ex,qn,slices in segments:
- for pno,clip in slices:
-  cy=clip.y0
-  while cy<clip.y1-0.1:
-   room=H-bottom-y
-   if room<18:
-    page=out.new_page(width=W,height=H); y=top; room=H-bottom-y
-   take=min(clip.y1-cy,room)
-   if take<1: break
-   piece=fitz.Rect(clip.x0,cy,clip.x1,cy+take)
-   page.show_pdf_page(fitz.Rect(left,y,left+piece.width,y+piece.height),D,pno,clip=piece,keep_proportion=False)
-   y+=piece.height; cy+=take
-   if cy<clip.y1-0.1:
-    page=out.new_page(width=W,height=H); y=top
- y+=gap
+    total=sum(clip.height for _,clip in slices)
+    # If this question fits on one page, move it intact when the current page
+    # has insufficient room. Longer questions may continue only between
+    # naturally separated source slices, never through the middle of a line.
+    if total<=capacity and y>top and total+gap>H-bottom-y:
+        page=out.new_page(width=W,height=H); y=top
+    for pno,clip in slices:
+        h=clip.height
+        if h>capacity:
+            raise RuntimeError(f"Source slice exceeds page capacity: {section} ex{ex} q{qn}, height={h}")
+        if h>H-bottom-y:
+            page=out.new_page(width=W,height=H); y=top
+        dest=fitz.Rect(left,y,left+clip.width,y+h)
+        page.show_pdf_page(dest,D,pno,clip=clip,keep_proportion=False)
+        y+=h
+    y+=gap
 out.set_metadata({'title':'错题集'})
 os.makedirs(os.path.dirname(OUT),exist_ok=True)
 out.save(OUT,garbage=4,deflate=True)
